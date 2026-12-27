@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="490" viewBox="0 0 680 490" role="img" font-family="-apple-system, Helvetica, Arial, sans-serif">
+<title>Conductor architecture</title>
+<desc>opencode hosts a read-only orchestrator session and worker and checker sessions. The orchestrator uses Conductor on port 18686, which calls local Qwen4 through the llama.cpp router on port 9931 or an optional cloud model. Workers and the checker use DeepSeek free through OpenCode Zen.</desc>
+<defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M1 1 L8 5 L1 9" fill="none" stroke="#5E5E5E" stroke-width="1.5"/></marker></defs>
+<rect width="680" height="490" fill="#FFFFFF"/>
+<g stroke-width="1">
+<rect x="40" y="40" width="600" height="150" rx="16" fill="#EFEFEF" stroke="#878787"/>
+<rect x="60" y="106" width="220" height="60" rx="8" fill="#EEEDFE" stroke="#534AB7"/>
+<rect x="400" y="106" width="220" height="60" rx="8" fill="#E1F5EE" stroke="#0F6E56"/>
+<rect x="60" y="250" width="220" height="60" rx="8" fill="#EEEDFE" stroke="#534AB7"/>
+<rect x="400" y="250" width="220" height="60" rx="8" fill="#E1F5EE" stroke="#0F6E56"/>
+<rect x="40" y="390" width="150" height="56" rx="8" fill="#EFEFEF" stroke="#878787"/>
+<rect x="210" y="390" width="170" height="56" rx="8" fill="#EFEFEF" stroke="#878787"/>
+</g>
+<g stroke="#5E5E5E" stroke-width="1.5" marker-end="url(#a)">
+<line x1="280" y1="126" x2="396" y2="126" marker-end="url(#a)"/>
+<line x1="400" y1="148" x2="284" y2="148" marker-end="url(#a)"/>
+<line x1="170" y1="166" x2="170" y2="246" marker-end="url(#a)"/>
+<line x1="510" y1="166" x2="510" y2="246" marker-end="url(#a)"/>
+<line x1="110" y1="310" x2="110" y2="386" marker-end="url(#a)"/>
+<line x1="250" y1="310" x2="250" y2="386" marker-end="url(#a)"/>
+</g>
+<g font-size="14" font-weight="500" fill="#2C2C2C">
+<text x="60" y="66">opencode (TUI or desktop app)</text>
+<g text-anchor="middle">
+<text x="170" y="131">Orchestrator (read-only)</text>
+<text x="510" y="131">Workers and checker</text>
+<text x="170" y="275">Conductor (new, Go)</text>
+<text x="510" y="275">DeepSeek V4.1 Flash free</text>
+<text x="115" y="414">Local Qwen4</text>
+<text x="295" y="414">Cloud model</text>
+</g></g>
+<g font-size="12" fill="#5E5E5E">
+<text x="60" y="84">Runs every tool, permission prompt and session</text>
+<g text-anchor="middle">
+<text x="170" y="150">Plans, delegates, reviews</text>
+<text x="510" y="150">Edit files, then verify</text>
+<text x="338" y="116">subagent call</text>
+<text x="342" y="166">report</text>
+<text x="170" y="294">127.0.0.1:18686</text>
+<text x="510" y="294">Via OpenCode Zen</text>
+<text x="115" y="432">Router, port 9931</text>
+<text x="295" y="432">Optional, gpt-6.3-astra</text>
+</g></g>
+</svg>
