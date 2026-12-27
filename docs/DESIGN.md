@@ -34,7 +34,7 @@ keeps opencode's permission prompts and shows each worker as a child session.
 
 | Agent | Model | Can do |
 |---|---|---|
-| `orchestrator` | Qwen4 or cloud | Read and search files, start the other two |
+| `conduct` | Qwen4 or cloud | Read and search files, start the other two |
 | `worker` | DeepSeek free | Edit files; shell commands ask you first |
 | `checker` | DeepSeek free | Read files, view git diffs; other shell commands ask you first |
 
@@ -151,7 +151,6 @@ No `/connect` step is needed. After saving this, run `/models` and pick
 {
   "$schema": "https://opencode.ai/config.json",
   "model": "conductor/local",
-  "default_agent": "orchestrator",
   "providers": {
     "conductor": {
       "name": "Conductor (local)",
@@ -170,7 +169,7 @@ No `/connect` step is needed. After saving this, run `/models` and pick
     }
   },
   "agents": {
-    "orchestrator": {
+    "conduct": {
       "mode": "primary",
       "system": "Plan the work, delegate edits to worker, have checker verify them, then summarise. You are read-only. Give every task a goal, files, constraints and verification steps.",
       "permissions": [
