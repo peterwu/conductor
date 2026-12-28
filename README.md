@@ -7,40 +7,120 @@ workers.
 See [docs/DESIGN.md](docs/DESIGN.md) for the full design and
 [docs/architecture.svg](docs/architecture.svg) for the diagram.
 
-## Layout
+## How it works
 
-```text
-main.go                 startup and shutdown
-internal/config/        config loading and checks
-internal/server/        /v1/models, /v1/chat/completions, streaming
-internal/upstream/      calls to llama.cpp or a cloud model
-internal/orchestrate/   the orchestration rules
-internal/state/         per-session plan file
-deploy/                 macOS LaunchAgent for running as a service
-testdata/               recorded opencode requests
-docs/                   design document and architecture diagram
+opencode sends every chat request to conductor's base URL
+(`http://127.0.0.1:18686/v1`) instead of directly to a model:
+
+- Requests without the `subagent` tool (other agents, title
+  generation, compaction) pass through to the upstream model
+  untouched, streaming included.
+- Requests with the `subagent` tool (the `conduct` agent) are
+  forwarded upstream, and every `subagent` call in the response is
+  checked against the rules in [docs/DESIGN.md](docs/DESIGN.md) —
+  tool allowlist, worker/checker agent check, parallel-worker and
+  review-round limits, duplicate-dispatch blocking, retry-once
+  correction of malformed calls — before it reaches opencode.
+
+conductor never calls DeepSeek itself: it relays `subagent` tool
+calls and opencode executes them with the free DeepSeek models.
+
+## Setting up opencode.json
+
+Edit `~/.config/opencode/opencode.json`. Three pieces are needed: a
+`conductor` provider, a `conduct` primary agent pinned to it, and
+`worker`/`checker` subagents on the free DeepSeek model. A working
+example:
+
+```json
+{
+  "providers": {
+    "conductor": {
+      "name": "Conductor",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "http://127.0.0.1:18686/v1"
+      },
+      "models": {
+        "local": {
+          "modelID": "local",
+          "name": "Qwen 4 35B A3B (Q4_K_M)",
+          "capabilities": {
+            "tools": true,
+            "input": ["text", "image", "video"],
+            "output": ["text"]
+          },
+          "limit": { "context": 65536, "output": 4096 }
+        }
+      }
+    }
+  },
+  "agents": {
+    "conduct": {
+      "mode": "primary",
+      "model": "conductor/local",
+      "description": "Plans work, delegates to worker and checker, stays read-only",
+      "system": "Plan the work, delegate edits to worker, have checker verify them, then summarise. You are read-only. Give every task a goal, files, constraints and verification steps.",
+      "permissions": [
+        { "action": "*", "resource": "*", "effect": "deny" },
+        { "action": "read", "resource": "*", "effect": "allow" },
+        { "action": "read", "resource": "*.env", "effect": "deny" },
+        { "action": "glob", "resource": "*", "effect": "allow" },
+        { "action": "grep", "resource": "*", "effect": "allow" },
+        { "action": "subagent", "resource": "worker", "effect": "allow" },
+        { "action": "subagent", "resource": "checker", "effect": "allow" }
+      ]
+    },
+    "worker": {
+      "mode": "subagent",
+      "description": "Implements one well-defined task and reports back",
+      "model": "opencode/deepseek-v4.1-flash-free",
+      "permissions": [
+        { "action": "subagent", "resource": "*", "effect": "deny" },
+        { "action": "shell", "resource": "*", "effect": "ask" }
+      ]
+    },
+    "checker": {
+      "mode": "subagent",
+      "description": "Verifies finished work by reading diffs and running tests",
+      "model": "opencode/deepseek-v4.1-flash-free",
+      "permissions": [
+        { "action": "edit", "resource": "*", "effect": "deny" },
+        { "action": "subagent", "resource": "*", "effect": "deny" },
+        { "action": "shell", "resource": "*", "effect": "ask" },
+        { "action": "shell", "resource": "git diff*", "effect": "allow" },
+        { "action": "shell", "resource": "git status*", "effect": "allow" }
+      ]
+    }
+  }
+}
 ```
 
-## Status
+Notes on the pieces that matter:
 
-Phase 2 (orchestration) is implemented. opencode talks to conductor at
-`http://127.0.0.1:18686/v1` via the `conductor` provider in
-`~/.config/opencode/opencode.json`; conductor forwards to the local
-llama.cpp router and checks every `subagent` call against the rules in
-[docs/DESIGN.md](docs/DESIGN.md) before it reaches opencode. Requests
-without the `subagent` tool pass through untouched. Phases 0–2 are
-verified end-to-end on live traffic; phase 3 (robustness) is next.
+- **Model key and ID**: the `models` entry under the `conductor`
+  provider must use the same name as a profile in conductor.json
+  (here `local`). opencode sends `conductor/local` as the model;
+  conductor strips the provider prefix and looks up the profile.
+  The `name` field is only the display label in the agent picker.
+- **Pinning**: `"model": "conductor/local"` on the `conduct` agent
+  keeps the orchestrator on conductor; without it the agent could be
+  switched to a model that bypasses the checks.
+- **Read-only orchestrator**: the `conduct` permissions deny
+  everything, then allow reading, globbing, grepping and dispatching
+  `worker`/`checker` subagents. `*.env` stays denied.
+- **Worker and checker models**: `opencode/deepseek-v4.1-flash-free`
+  is the free DeepSeek offer; opencode executes those subagent calls,
+  conductor only polices them.
+- **No default agent**: leave `default_agent` unset and pick the
+  agent per session, so normal work is not forced through
+  conductor.
 
-## Install
+## conductor.json
 
-Build and install the binary (requires Go):
-
-```sh
-GOBIN=~/.local/bin go install .
-```
-
-Config lives at `~/.config/conductor/conductor.json`. A minimal
-example pointing at a local llama.cpp router:
+Config lives at `~/.config/conductor/conductor.json` (override with
+`-config PATH`). A minimal example pointing at a local llama.cpp
+router:
 
 ```json
 {
@@ -54,9 +134,29 @@ example pointing at a local llama.cpp router:
 }
 ```
 
-For capturing test fixtures, run with `-record DIR` to save every chat
-request body to DIR. The files contain prompts; `testdata/recorded/` is
-gitignored.
+Fields:
+
+| Field | Meaning |
+|---|---|
+| `listen` | `host:port` to bind; defaults to `127.0.0.1:18686`. A non-loopback bind requires `token`. |
+| `token` | Bearer token required for non-loopback binds. |
+| `profiles` | One entry per model opencode may request; the key is the profile name opencode sees after the provider prefix. At least one is required. |
+| `profiles.*.base_url` | OpenAI-compatible root, e.g. `http://127.0.0.1:9931/v1`. |
+| `profiles.*.model` | Model ID sent upstream. Required. |
+| `profiles.*.params` | Sampling parameters merged into forwarded requests (e.g. `temperature`, `top_p`, `top_k`). |
+| `profiles.*.api_key_env` | Name of the environment variable holding an API key, for cloud profiles. |
+| `limits.parallel_workers` | Max outstanding worker dispatches; defaults to 3. |
+| `limits.review_rounds` | Max fix rounds per session; defaults to 3. |
+
+Unknown fields are rejected at startup.
+
+## Install
+
+Build and install the binary (requires Go):
+
+```sh
+GOBIN=~/.local/bin go install .
+```
 
 ## Running the service (macOS)
 
@@ -103,3 +203,45 @@ To uninstall: `launchctl unload` the plist and delete it from
 If you prefer conductor to run continuously (auto-start at login and
 auto-restart on crash), set `RunAtLoad` and `KeepAlive` to `true` in
 the plist and reload it.
+
+## State
+
+conductor keeps one small JSON file per opencode session under
+`$XDG_STATE_HOME/conductor/sessions/`, falling back to
+`~/.local/state/conductor/sessions/`. It holds task titles, the
+review-round high-water mark and correction budgets, so restarts and
+compaction don't lose them. Save failures are logged, not fatal.
+Logs never contain prompts, even at debug level.
+
+## Testing
+
+```sh
+go test ./...
+```
+
+The replay and robustness tests exercise recorded opencode traffic.
+To capture your own fixtures, run with `-record DIR`; the files
+contain prompts and `testdata/recorded/` is gitignored. The tests
+skip cleanly when the fixtures are absent.
+
+## Status
+
+Phases 0–3 are implemented and verified end-to-end on live traffic:
+config-only passthrough, streaming proxy, orchestration rules, and
+robustness (replay tests on recorded traffic, failed workers,
+restarts, compaction, loading upstream). Phase 4 (a with/without
+comparison on real tasks) is next.
+
+## Layout
+
+```text
+main.go                 startup and shutdown
+internal/config/        config loading and checks
+internal/server/        /v1/models, /v1/chat/completions, streaming
+internal/upstream/      calls to llama.cpp or a cloud model
+internal/orchestrate/   the orchestration rules
+internal/state/         per-session plan file
+deploy/                 macOS LaunchAgent for running as a service
+testdata/               recorded opencode requests
+docs/                   design document and architecture diagram
+```
