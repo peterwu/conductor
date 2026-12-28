@@ -38,20 +38,27 @@ func newEnforceTestServer(t *testing.T, sseBody string) *Server {
 }
 
 func subagentToolEntry(name string) map[string]any {
-	return map[string]any{"type": "function", "function": map[string]any{"name": name}}
+	return map[string]any{
+		"type":     "function",
+		"function": map[string]any{"name": name},
+	}
 }
 
 // enforcePost posts a chat request carrying the subagent tool, with
 // the given conversation, and returns the response recorder.
-func enforcePost(t *testing.T, srv *Server, sessionID string, messages []any) *httptest.ResponseRecorder {
+func enforcePost(t *testing.T, srv *Server, sessionID string,
+	messages []any,
+) *httptest.ResponseRecorder {
 	t.Helper()
 	body, _ := json.Marshal(map[string]any{
 		"model":    "local",
 		"stream":   true,
 		"messages": messages,
-		"tools":    []any{subagentToolEntry("read"), subagentToolEntry("subagent"), subagentToolEntry("write")},
+		"tools": []any{subagentToolEntry("read"),
+			subagentToolEntry("subagent"), subagentToolEntry("write")},
 	})
-	req := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(string(body)))
+	req := httptest.NewRequest("POST", "/v1/chat/completions",
+		strings.NewReader(string(body)))
 	if sessionID != "" {
 		req.Header.Set("x-opencode-session-id", sessionID)
 	}
@@ -73,19 +80,23 @@ func bgToolResult(callID string) map[string]any {
 	return map[string]any{
 		"role":         "tool",
 		"tool_call_id": callID,
-		"content":      "The subagent is working in the background (sessionID: ses_run1). You will be notified.",
+		"content": "The subagent is working in the background " +
+			"(sessionID: ses_run1). You will be notified.",
 	}
 }
 
 func TestEnforceBlocksDuplicateDispatch(t *testing.T) {
 	resp := []byte(sseContent("Dispatching.") +
 		sseToolCall(0, "new1", "subagent",
-			`{"agent":"worker","description":"fix","prompt":"fix parser bug"}`) +
+			`{"agent":"worker","description":"fix",`+
+				`"prompt":"fix parser bug"}`) +
 		sseFinish("tool_calls") + "\n\n")
 	srv := newEnforceTestServer(t, string(resp))
 	messages := []any{
 		map[string]any{"role": "user", "content": "go"},
-		assistantSubagentCall("old1", `{"agent":"worker","description":"fix","prompt":"fix parser bug"}`),
+		assistantSubagentCall("old1",
+			`{"agent":"worker","description":"fix",`+
+				`"prompt":"fix parser bug"}`),
 		bgToolResult("old1"),
 	}
 	rec := enforcePost(t, srv, "", messages)
@@ -100,16 +111,21 @@ func TestEnforceBlocksDuplicateDispatch(t *testing.T) {
 
 func TestEnforceParallelWorkerLimit(t *testing.T) {
 	srv := newEnforceTestServer(t, string(
-		sseToolCall(0, "n1", "subagent", `{"agent":"worker","prompt":"fourth task"}`)+sseFinish("tool_calls")+"\n\n"))
+		sseToolCall(0, "n1", "subagent",
+			`{"agent":"worker","prompt":"fourth task"}`)+
+			sseFinish("tool_calls")+"\n\n"))
 	srv.cfg.Limits.ParallelWorkers = 2
 	var messages []any
 	messages = append(messages, map[string]any{"role": "user", "content": "go"})
 	for i, task := range []string{"task one", "task two"} {
 		id := string(rune('a'+i)) + "1"
-		messages = append(messages, assistantSubagentCall(id, `{"agent":"worker","prompt":"`+task+`"}`))
+		messages = append(messages,
+			assistantSubagentCall(id,
+				`{"agent":"worker","prompt":"`+task+`"}`))
 		messages = append(messages, map[string]any{
 			"role": "tool", "tool_call_id": id,
-			"content": "The subagent is working in the background (sessionID: ses_run" + id + "). You will be notified.",
+			"content": "The subagent is working in the background " +
+				"(sessionID: ses_run" + id + "). You will be notified.",
 		})
 	}
 	rec := enforcePost(t, srv, "", messages)
@@ -130,7 +146,8 @@ func TestEnforceMalformedCorrectedOnce(t *testing.T) {
 	}
 	bad := `{"agent":"planner","prompt":"x"}`
 	srv := newEnforceTestServer(t, string(
-		sseToolCall(0, "c1", "subagent", bad)+sseFinish("tool_calls")+"\n\n"))
+		sseToolCall(0, "c1", "subagent", bad)+
+			sseFinish("tool_calls")+"\n\n"))
 	srv.SetStateStore(store)
 	messages := []any{map[string]any{"role": "user", "content": "go"}}
 
@@ -162,18 +179,22 @@ func TestEnforceKeepsCleanCallAndRecordsTask(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	args := `{"agent":"worker","description":"fix","prompt":"add doc comments\nsecond line","model":"deepseek/coder"}`
+	args := `{"agent":"worker","description":"fix",` +
+		`"prompt":"add doc comments\nsecond line","model":"deepseek/coder"}`
 	srv := newEnforceTestServer(t, string(
-		sseContent("Dispatching.")+sseToolCall(0, "c1", "subagent", args)+sseFinish("tool_calls")+"\n\n"))
+		sseContent("Dispatching.")+sseToolCall(0, "c1", "subagent", args)+
+			sseFinish("tool_calls")+"\n\n"))
 	srv.SetStateStore(store)
-	rec := enforcePost(t, srv, "ses_keep1", []any{map[string]any{"role": "user", "content": "go"}})
+	rec := enforcePost(t, srv, "ses_keep1",
+		[]any{map[string]any{"role": "user", "content": "go"}})
 	_, calls, _ := collectStream(t, rec.Body.Bytes())
 	if len(calls) != 1 {
 		t.Fatalf("calls = %v, want the worker call kept", calls)
 	}
 	var gotArgs map[string]any
 	fn, _ := calls[0]["function"].(map[string]any)
-	if err := json.Unmarshal([]byte(fn["arguments"].(string)), &gotArgs); err != nil {
+	if err := json.Unmarshal([]byte(fn["arguments"].(string)),
+		&gotArgs); err != nil {
 		t.Fatal(err)
 	}
 	if _, has := gotArgs["model"]; has {
@@ -186,14 +207,17 @@ func TestEnforceKeepsCleanCallAndRecordsTask(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(sess.Tasks) != 1 || sess.Tasks[0].Title != "add doc comments" || sess.Tasks[0].Agent != "worker" {
+	if len(sess.Tasks) != 1 || sess.Tasks[0].Title != "add doc comments" ||
+		sess.Tasks[0].Agent != "worker" {
 		t.Errorf("tasks = %+v, want one titled worker task", sess.Tasks)
 	}
 }
 
 func TestEnforceReviewRoundLimit(t *testing.T) {
 	srv := newEnforceTestServer(t, string(
-		sseToolCall(0, "c1", "subagent", `{"agent":"worker","prompt":"apply the fix"}`)+sseFinish("tool_calls")+"\n\n"))
+		sseToolCall(0, "c1", "subagent",
+			`{"agent":"worker","prompt":"apply the fix"}`)+
+			sseFinish("tool_calls")+"\n\n"))
 	srv.cfg.Limits.ReviewRounds = 1
 	// One completed checker report has already arrived.
 	messages := []any{
@@ -201,9 +225,15 @@ func TestEnforceReviewRoundLimit(t *testing.T) {
 		assistantSubagentCall("ck1", `{"agent":"checker","prompt":"verify"}`),
 		map[string]any{
 			"role": "tool", "tool_call_id": "ck1",
-			"content": "The subagent is working in the background (sessionID: ses_ck1). You will be notified.",
+			"content": "The subagent is working in the background " +
+				"(sessionID: ses_ck1). You will be notified.",
 		},
-		map[string]any{"role": "user", "content": `<background-result kind="subagent" sessionID="ses_ck1" state="completed">fails</background-result>`},
+		map[string]any{
+			"role": "user",
+			"content": `<background-result kind="subagent" ` +
+				`sessionID="ses_ck1" state="completed">` +
+				`fails</background-result>`,
+		},
 	}
 	rec := enforcePost(t, srv, "", messages)
 	_, calls, _ := collectStream(t, rec.Body.Bytes())
@@ -218,8 +248,10 @@ func TestEnforceReviewRoundLimit(t *testing.T) {
 func TestEnforceNonSubagentRequestsUnchanged(t *testing.T) {
 	raw := sseContent("Title text.") + sseFinish("stop") + "\n\n"
 	srv := newEnforceTestServer(t, string(raw))
-	body := `{"model":"local","stream":true,"messages":[{"role":"user","content":"hi"}],"tools":[]}`
-	req := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(body))
+	body := `{"model":"local","stream":true,` +
+		`"messages":[{"role":"user","content":"hi"}],"tools":[]}`
+	req := httptest.NewRequest("POST", "/v1/chat/completions",
+		strings.NewReader(body))
 	rec := do(t, srv.Handler(), req)
 	if rec.Body.String() != raw {
 		t.Errorf("pass-through response changed:\n%s\nwant\n%s", rec.Body, raw)

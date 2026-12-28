@@ -7,7 +7,8 @@ import "encoding/json"
 // arguments or dropped with a corrective message appended to the
 // assistant content; when every call is dropped the message ends with
 // finish_reason "stop" instead of "tool_calls".
-func rewriteJSON(raw []byte, apply func(ToolCallInfo) CallDecision) ([]byte, []string) {
+func rewriteJSON(raw []byte, apply func(ToolCallInfo) CallDecision) ([]byte,
+	[]string) {
 	var m map[string]any
 	if err := json.Unmarshal(raw, &m); err != nil {
 		return raw, nil

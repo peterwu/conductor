@@ -81,15 +81,18 @@ func (c *Config) validate() error {
 		return fmt.Errorf("listen %q: invalid port %q", c.Listen, port)
 	}
 	if !IsLoopback(host) && c.Token == "" {
-		return fmt.Errorf("listen %q: non-loopback bind requires a token", c.Listen)
+		return fmt.Errorf("listen %q: non-loopback bind requires a token",
+			c.Listen)
 	}
 	if len(c.Profiles) == 0 {
 		return errors.New("config: at least one profile is required")
 	}
 	for name, p := range c.Profiles {
 		u, err := url.Parse(p.BaseURL)
-		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-			return fmt.Errorf("profile %q: invalid base_url %q", name, p.BaseURL)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") ||
+			u.Host == "" {
+			return fmt.Errorf("profile %q: invalid base_url %q",
+				name, p.BaseURL)
 		}
 		if p.Model == "" {
 			return fmt.Errorf("profile %q: model is required", name)

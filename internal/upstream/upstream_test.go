@@ -27,19 +27,22 @@ func testClient(srvURL string) *Client {
 
 func TestModelRewriteAndParamMerge(t *testing.T) {
 	var got map[string]any
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/v1/chat/completions" {
-			t.Errorf("path = %q", r.URL.Path)
-		}
-		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
-			t.Errorf("decode: %v", err)
-		}
-		w.Write([]byte(`{"ok":true}`))
-	}))
+	srv := httptest.NewServer(http.HandlerFunc(
+		func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != "/v1/chat/completions" {
+				t.Errorf("path = %q", r.URL.Path)
+			}
+			if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+				t.Errorf("decode: %v", err)
+			}
+			w.Write([]byte(`{"ok":true}`))
+		}))
 	defer srv.Close()
 
-	body := `{"model":"local","messages":[{"role":"user","content":"hi"}],"temperature":0.1}`
-	resp, err := testClient(srv.URL).ChatCompletions(context.Background(), []byte(body))
+	body := `{"model":"local","messages":[{"role":"user","content":"hi"}],` +
+		`"temperature":0.1}`
+	resp, err := testClient(srv.URL).ChatCompletions(context.Background(),
+		[]byte(body))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +51,8 @@ func TestModelRewriteAndParamMerge(t *testing.T) {
 		t.Errorf("model = %v, want real-model", got["model"])
 	}
 	if got["temperature"] != 0.1 {
-		t.Errorf("temperature = %v, want request value 0.1 kept", got["temperature"])
+		t.Errorf("temperature = %v, want request value 0.1 kept",
+			got["temperature"])
 	}
 	if got["top_p"] != 0.95 {
 		t.Errorf("top_p = %v, want default 0.95 merged in", got["top_p"])
@@ -59,11 +63,12 @@ func TestStreamingPassthrough(t *testing.T) {
 	sse := "data: {\"choices\":[{\"delta\":{\"content\":\"he\"}}]}\n\n" +
 		"data: {\"choices\":[{\"delta\":{\"content\":\"llo\"}}]}\n\n" +
 		"data: [DONE]\n\n"
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/event-stream")
-		w.WriteHeader(http.StatusOK)
-		io.WriteString(w, sse)
-	}))
+	srv := httptest.NewServer(http.HandlerFunc(
+		func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "text/event-stream")
+			w.WriteHeader(http.StatusOK)
+			io.WriteString(w, sse)
+		}))
 	defer srv.Close()
 
 	resp, err := testClient(srv.URL).ChatCompletions(context.Background(),
@@ -72,7 +77,8 @@ func TestStreamingPassthrough(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer resp.Body.Close()
-	if ct := resp.Header.Get("Content-Type"); !strings.Contains(ct, "text/event-stream") {
+	ct := resp.Header.Get("Content-Type")
+	if !strings.Contains(ct, "text/event-stream") {
 		t.Errorf("Content-Type = %q", ct)
 	}
 	got, _ := io.ReadAll(resp.Body)
@@ -83,15 +89,16 @@ func TestStreamingPassthrough(t *testing.T) {
 
 func TestLoadingRetryThenSuccess(t *testing.T) {
 	attempts := 0
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		attempts++
-		if attempts < 3 {
-			w.WriteHeader(http.StatusServiceUnavailable)
-			io.WriteString(w, `{"error":{"message":"model is loading"}}`)
-			return
-		}
-		io.WriteString(w, `{"ok":true}`)
-	}))
+	srv := httptest.NewServer(http.HandlerFunc(
+		func(w http.ResponseWriter, r *http.Request) {
+			attempts++
+			if attempts < 3 {
+				w.WriteHeader(http.StatusServiceUnavailable)
+				io.WriteString(w, `{"error":{"message":"model is loading"}}`)
+				return
+			}
+			io.WriteString(w, `{"ok":true}`)
+		}))
 	defer srv.Close()
 
 	resp, err := testClient(srv.URL).ChatCompletions(context.Background(),
@@ -110,10 +117,11 @@ func TestLoadingRetryThenSuccess(t *testing.T) {
 }
 
 func TestLoadingDeadline(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusServiceUnavailable)
-		io.WriteString(w, `{"error":{"message":"loading model"}}`)
-	}))
+	srv := httptest.NewServer(http.HandlerFunc(
+		func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			io.WriteString(w, `{"error":{"message":"loading model"}}`)
+		}))
 	defer srv.Close()
 
 	_, err := testClient(srv.URL).ChatCompletions(context.Background(),
@@ -125,11 +133,12 @@ func TestLoadingDeadline(t *testing.T) {
 
 func TestNonLoading503PassedThrough(t *testing.T) {
 	attempts := 0
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		attempts++
-		w.WriteHeader(http.StatusServiceUnavailable)
-		io.WriteString(w, `{"error":{"message":"quota exceeded"}}`)
-	}))
+	srv := httptest.NewServer(http.HandlerFunc(
+		func(w http.ResponseWriter, r *http.Request) {
+			attempts++
+			w.WriteHeader(http.StatusServiceUnavailable)
+			io.WriteString(w, `{"error":{"message":"quota exceeded"}}`)
+		}))
 	defer srv.Close()
 
 	resp, err := testClient(srv.URL).ChatCompletions(context.Background(),
@@ -139,7 +148,8 @@ func TestNonLoading503PassedThrough(t *testing.T) {
 	}
 	defer resp.Body.Close()
 	if attempts != 1 {
-		t.Errorf("attempts = %d, want 1 (no retry for non-loading 503)", attempts)
+		t.Errorf("attempts = %d, want 1 (no retry for non-loading 503)",
+			attempts)
 	}
 	if resp.StatusCode != http.StatusServiceUnavailable {
 		t.Errorf("status = %d, want 503 relayed", resp.StatusCode)
@@ -147,7 +157,8 @@ func TestNonLoading503PassedThrough(t *testing.T) {
 }
 
 func TestConnectionRefused(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	srv := httptest.NewServer(http.HandlerFunc(
+		func(w http.ResponseWriter, r *http.Request) {}))
 	url := srv.URL
 	srv.Close() // free the port so connections are refused
 
@@ -163,12 +174,13 @@ func TestConnectionRefused(t *testing.T) {
 
 func TestCancellation(t *testing.T) {
 	release := make(chan struct{})
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		select {
-		case <-release:
-		case <-r.Context().Done():
-		}
-	}))
+	srv := httptest.NewServer(http.HandlerFunc(
+		func(w http.ResponseWriter, r *http.Request) {
+			select {
+			case <-release:
+			case <-r.Context().Done():
+			}
+		}))
 	defer srv.Close()
 	defer close(release)
 
@@ -177,7 +189,8 @@ func TestCancellation(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 		cancel()
 	}()
-	_, err := testClient(srv.URL).ChatCompletions(ctx, []byte(`{"model":"local"}`))
+	_, err := testClient(srv.URL).ChatCompletions(ctx,
+		[]byte(`{"model":"local"}`))
 	if err == nil {
 		t.Fatal("want error, got nil")
 	}

@@ -22,11 +22,13 @@ type Message struct {
 
 // bgSessionPattern matches the "working in the background" tool
 // result opencode returns for a dispatched subagent.
-var bgSessionPattern = regexp.MustCompile(`working in the background \(sessionID: (ses_[^)]+)\)`)
+var bgSessionPattern = regexp.MustCompile(
+	`working in the background \(sessionID: (ses_[^)]+)\)`)
 
 // brSessionPattern matches the sessionID attribute of a
 // <background-result> tag in a user message.
-var brSessionPattern = regexp.MustCompile(`<background-result[^>]*sessionID="(ses_[^"]+)"`)
+var brSessionPattern = regexp.MustCompile(
+	`<background-result[^>]*sessionID="(ses_[^"]+)"`)
 
 // Text returns a message's content as a string. Content may be a
 // plain string or an array of parts; parts without text are skipped.
@@ -82,7 +84,8 @@ func ScanCalls(messages []Message) []SubagentCall {
 		}
 		if m.Role == "tool" && m.ToolCallID != "" {
 			if c, ok := byID[m.ToolCallID]; ok {
-				if loc := bgSessionPattern.FindStringSubmatch(m.Text()); loc != nil {
+				loc := bgSessionPattern.FindStringSubmatch(m.Text())
+				if loc != nil {
 					c.Session = loc[1]
 				}
 			}
@@ -99,7 +102,8 @@ func completedSessions(messages []Message) map[string]bool {
 		if m.Role != "user" {
 			continue
 		}
-		for _, loc := range brSessionPattern.FindAllStringSubmatch(m.Text(), -1) {
+		matches := brSessionPattern.FindAllStringSubmatch(m.Text(), -1)
+		for _, loc := range matches {
 			done[loc[1]] = true
 		}
 	}
@@ -110,7 +114,8 @@ func completedSessions(messages []Message) map[string]bool {
 // (a background sessionID exists) but with no <background-result>
 // user message afterwards. It also reports whether any checker
 // report has arrived, which marks fix rounds.
-func ScanOutstanding(messages []Message) (outstanding []SubagentCall, checkerReported bool) {
+func ScanOutstanding(messages []Message) (outstanding []SubagentCall,
+	checkerReported bool) {
 	calls := ScanCalls(messages)
 	done := completedSessions(messages)
 	for _, c := range calls {
@@ -142,6 +147,9 @@ func CountCheckerReports(messages []Message) int {
 // same (whitespace-normalised) prompt, used to block duplicate
 // dispatches while a task is outstanding.
 func SameTask(a, b SubagentCall) bool {
-	return a.Agent != "" && a.Agent == b.Agent &&
-		strings.Join(strings.Fields(a.Prompt), " ") == strings.Join(strings.Fields(b.Prompt), " ")
+	if a.Agent == "" || a.Agent != b.Agent {
+		return false
+	}
+	return strings.Join(strings.Fields(a.Prompt), " ") ==
+		strings.Join(strings.Fields(b.Prompt), " ")
 }

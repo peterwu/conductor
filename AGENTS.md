@@ -16,6 +16,15 @@ behaviour.
 - Go, standard library only. No third-party dependencies.
 - Single binary. Module path: github.com/peterwu/conductor.
 
+## Code style
+
+- All source lines must be at most 80 characters wide, counting a
+  tab as 4 spaces (visual column width). gofmt output is not
+  exempt: wrap signatures, conditions, string literals, and comments
+  to fit.
+- Check with:
+  `awk '{ l=$0; gsub(/\t/, "    ", l); if (length(l) > 80) print FILENAME ":" FNR }'`
+
 ## Conductor behaviour requirements
 
 - Listen on 127.0.0.1:18686 only; plain HTTP.

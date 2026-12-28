@@ -98,7 +98,8 @@ type SubagentArgs struct {
 func CheckSubagentArgs(raw string) (clean map[string]any, fix string) {
 	var args map[string]any
 	if err := json.Unmarshal([]byte(raw), &args); err != nil {
-		return nil, "subagent arguments are not valid JSON; resend the call with a JSON object"
+		return nil, "subagent arguments are not valid JSON; " +
+			"resend the call with a JSON object"
 	}
 	sa := SubagentArgs{}
 	sa.Agent = firstString(args, "agent", "agentType", "subagent")
@@ -106,14 +107,16 @@ func CheckSubagentArgs(raw string) (clean map[string]any, fix string) {
 	sa.Model, _ = args["model"].(string)
 
 	if sa.Agent == "" {
-		return nil, "subagent call is missing the agent; set it to \"worker\" or \"checker\""
+		return nil, "subagent call is missing the agent; " +
+			"set it to \"worker\" or \"checker\""
 	}
 	if !slices.Contains(AllowedAgents, sa.Agent) {
 		return nil, fmt.Sprintf("unknown agent %q; only %s are allowed",
 			sa.Agent, strings.Join(AllowedAgents, " and "))
 	}
 	if strings.TrimSpace(sa.Prompt) == "" {
-		return nil, "subagent call is missing the task description; state the goal, files, constraints and how to verify the result"
+		return nil, "subagent call is missing the task description; " +
+			"state the goal, files, constraints and how to verify the result"
 	}
 	// Model overrides are not allowed: agents pin their own models.
 	for _, k := range []string{"model", "modelID", "provider"} {

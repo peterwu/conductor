@@ -8,13 +8,17 @@ import (
 func tools(names ...string) []Tool {
 	out := make([]Tool, 0, len(names))
 	for _, n := range names {
-		out = append(out, Tool{Type: "function", Function: ToolFunction{Name: n}})
+		out = append(out, Tool{
+			Type:     "function",
+			Function: ToolFunction{Name: n},
+		})
 	}
 	return out
 }
 
 func TestFilterTools(t *testing.T) {
-	got, removed := FilterTools(tools("read", "bash", "subagent", "edit", "glob"))
+	got, removed := FilterTools(tools("read", "bash", "subagent",
+		"edit", "glob"))
 	if !removed {
 		t.Error("bash/edit should be removed")
 	}
@@ -59,7 +63,8 @@ func check(t *testing.T, raw string) map[string]any {
 }
 
 func TestCheckSubagentArgsOK(t *testing.T) {
-	clean := check(t, `{"agent":"worker","prompt":"fix the parser in parser.go","model":"deepseek/free"}`)
+	clean := check(t, `{"agent":"worker","prompt":`+
+		`"fix the parser in parser.go","model":"deepseek/free"}`)
 	if clean["agent"] != "worker" {
 		t.Errorf("agent = %v", clean["agent"])
 	}
@@ -95,7 +100,8 @@ func TestCheckSubagentArgsInvalid(t *testing.T) {
 	for raw, want := range cases {
 		clean, fix := CheckSubagentArgs(raw)
 		if clean != nil || fix == "" {
-			t.Errorf("CheckSubagentArgs(%s) = (%v, %q), want failure", raw, clean, fix)
+			t.Errorf("CheckSubagentArgs(%s) = (%v, %q), want failure",
+				raw, clean, fix)
 			continue
 		}
 		if fix == "" {

@@ -13,7 +13,12 @@ func TestRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	sess := &Session{
-		Tasks:       []Task{{ID: "call_1", Title: "fix parser", Agent: "worker", Files: []string{"a.go"}}},
+		Tasks: []Task{{
+			ID:    "call_1",
+			Title: "fix parser",
+			Agent: "worker",
+			Files: []string{"a.go"},
+		}},
 		FixRounds:   2,
 		Corrections: map[string]int{"call_1": 1},
 	}
@@ -46,7 +51,8 @@ func TestLoadMissingIsFresh(t *testing.T) {
 
 func TestLoadCorruptIsFresh(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "bad.json"), []byte("{not json"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "bad.json"),
+		[]byte("{not json"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	store, err := New(dir)

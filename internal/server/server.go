@@ -44,7 +44,9 @@ func New(cfg *config.Config, log *slog.Logger) (*Server, error) {
 		if p.APIKeyEnv != "" {
 			key = os.Getenv(p.APIKeyEnv)
 			if key == "" {
-				return nil, fmt.Errorf("profile %q: environment variable %s is not set", name, p.APIKeyEnv)
+				return nil, fmt.Errorf(
+					"profile %q: environment variable %s is not set",
+					name, p.APIKeyEnv)
 			}
 		}
 		clients[name] = upstream.NewClient(p, key)
@@ -136,8 +138,10 @@ func (s *Server) record(body []byte) {
 	if s.recordDir == "" {
 		return
 	}
-	name := fmt.Sprintf("%d-%04d.json", time.Now().UnixNano(), s.recordSeq.Add(1))
-	if err := os.WriteFile(filepath.Join(s.recordDir, name), body, 0o600); err != nil {
+	name := fmt.Sprintf("%d-%04d.json",
+		time.Now().UnixNano(), s.recordSeq.Add(1))
+	if err := os.WriteFile(filepath.Join(s.recordDir, name), body,
+		0o600); err != nil {
 		s.log.Warn("record failed", "err", err)
 	}
 }
@@ -147,7 +151,8 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/models", s.handleModels)
 	mux.HandleFunc("POST /v1/chat/completions", s.handleChat)
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter,
+		r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	})
 	return s.guard(mux)
@@ -159,10 +164,12 @@ func (s *Server) Handler() http.Handler {
 func (s *Server) guard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Origin") != "" {
-			writeError(w, http.StatusForbidden, "browser origins are not allowed")
+			writeError(w, http.StatusForbidden,
+				"browser origins are not allowed")
 			return
 		}
-		if s.cfg.Token != "" && r.Header.Get("Authorization") != "Bearer "+s.cfg.Token {
+		if s.cfg.Token != "" &&
+			r.Header.Get("Authorization") != "Bearer "+s.cfg.Token {
 			writeError(w, http.StatusUnauthorized, "missing or bad token")
 			return
 		}
@@ -182,7 +189,8 @@ func (s *Server) handleModels(w http.ResponseWriter, r *http.Request) {
 	data := make([]model, 0, len(names))
 	now := time.Now().Unix()
 	for _, name := range names {
-		data = append(data, model{ID: name, Object: "model", Created: now, OwnedBy: "conductor"})
+		data = append(data, model{ID: name, Object: "model",
+			Created: now, OwnedBy: "conductor"})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"object": "list", "data": data})
 }
@@ -226,20 +234,23 @@ func (s *Server) handleChat(w http.ResponseWriter, r *http.Request) {
 	if orchestrated {
 		sess = s.sessionFor(r)
 		if sess != nil {
-			s.log.Debug("session state", "tasks", len(sess.Tasks), "fix_rounds", sess.FixRounds)
+			s.log.Debug("session state", "tasks", len(sess.Tasks),
+				"fix_rounds", sess.FixRounds)
 		}
 	}
 	// Accept both "local" and "conductor/local" for robustness.
 	name := strings.TrimPrefix(req.Model, "conductor/")
 	client, ok := s.clients[name]
 	if !ok {
-		writeError(w, http.StatusNotFound, fmt.Sprintf("unknown model %q; available: %s",
+		writeError(w, http.StatusNotFound, fmt.Sprintf(
+			"unknown model %q; available: %s",
 			req.Model, strings.Join(s.profileNames(), ", ")))
 		return
 	}
 	resp, err := client.ChatCompletions(r.Context(), fwd)
 	if err != nil {
-		s.log.Warn("upstream failed", "profile", name, "err", err, "duration", time.Since(start))
+		s.log.Warn("upstream failed", "profile", name, "err", err,
+			"duration", time.Since(start))
 		writeError(w, http.StatusBadGateway, err.Error())
 		return
 	}
@@ -248,12 +259,14 @@ func (s *Server) handleChat(w http.ResponseWriter, r *http.Request) {
 	// request carried the subagent tool, so tool calls can be checked
 	// before they reach opencode. Everything else keeps the Phase-1
 	// streaming relay.
-	streaming := strings.HasPrefix(resp.Header.Get("Content-Type"), "text/event-stream")
+	streaming := strings.HasPrefix(resp.Header.Get("Content-Type"),
+		"text/event-stream")
 	if orchestrated && resp.StatusCode == http.StatusOK {
 		raw, rerr := io.ReadAll(resp.Body)
 		if rerr != nil {
 			s.log.Warn("upstream body read failed", "err", rerr)
-			writeError(w, http.StatusBadGateway, "read upstream response: "+rerr.Error())
+			writeError(w, http.StatusBadGateway,
+				"read upstream response: "+rerr.Error())
 			return
 		}
 		apply := s.enforce(sess, messages)
@@ -268,7 +281,8 @@ func (s *Server) handleChat(w http.ResponseWriter, r *http.Request) {
 			s.log.Info("subagent calls rewritten", "blocked", len(fixes))
 		}
 		if sess != nil && s.store != nil && sessID != "" {
-			sess.FixRounds = max(sess.FixRounds, orchestrate.CountCheckerReports(messages))
+			sess.FixRounds = max(sess.FixRounds,
+				orchestrate.CountCheckerReports(messages))
 			if err := s.store.Save(sessID, sess); err != nil {
 				s.log.Warn("session save failed", "err", err)
 			}

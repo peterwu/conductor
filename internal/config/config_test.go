@@ -39,7 +39,8 @@ func TestLoadValid(t *testing.T) {
 	if !ok {
 		t.Fatal("missing local profile")
 	}
-	if p.BaseURL != "http://127.0.0.1:9931/v1" || p.Model != "ggml-org/Qwen4-35B-A3B-GGUF:Q4_K_M" {
+	if p.BaseURL != "http://127.0.0.1:9931/v1" ||
+		p.Model != "ggml-org/Qwen4-35B-A3B-GGUF:Q4_K_M" {
 		t.Errorf("profile = %+v", p)
 	}
 	if p.Params["temperature"] != 1.0 {
@@ -51,24 +52,29 @@ func TestLoadValid(t *testing.T) {
 }
 
 func TestLoadDefaults(t *testing.T) {
-	c, err := Load(writeConfig(t, `{"profiles":{"local":{"base_url":"http://127.0.0.1:9931/v1","model":"m"}}}`))
+	c, err := Load(writeConfig(t, `{"profiles":{"local":{"base_url":`+
+		`"http://127.0.0.1:9931/v1","model":"m"}}}`))
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
 	if c.Listen != defaultListen {
 		t.Errorf("Listen = %q, want %q", c.Listen, defaultListen)
 	}
-	if c.Limits.ParallelWorkers != defaultParallelWorkers || c.Limits.ReviewRounds != defaultReviewRounds {
+	if c.Limits.ParallelWorkers != defaultParallelWorkers ||
+		c.Limits.ReviewRounds != defaultReviewRounds {
 		t.Errorf("limits = %+v, want defaults", c.Limits)
 	}
 }
 
 func TestLoadNonLoopbackRequiresToken(t *testing.T) {
-	base := `{"listen":"0.0.0.0:18686","profiles":{"local":{"base_url":"http://127.0.0.1:9931/v1","model":"m"}}}`
+	base := `{"listen":"0.0.0.0:18686","profiles":{"local":` +
+		`{"base_url":"http://127.0.0.1:9931/v1","model":"m"}}}`
 	if _, err := Load(writeConfig(t, base)); err == nil {
 		t.Error("non-loopback without token: want error, got nil")
 	}
-	withToken := `{"listen":"0.0.0.0:18686","token":"secret","profiles":{"local":{"base_url":"http://127.0.0.1:9931/v1","model":"m"}}}`
+	withToken := `{"listen":"0.0.0.0:18686","token":"secret",` +
+		`"profiles":{"local":{"base_url":"http://127.0.0.1:9931/v1",` +
+		`"model":"m"}}}`
 	if _, err := Load(writeConfig(t, withToken)); err != nil {
 		t.Errorf("non-loopback with token: %v", err)
 	}
@@ -77,12 +83,18 @@ func TestLoadNonLoopbackRequiresToken(t *testing.T) {
 func TestLoadInvalid(t *testing.T) {
 	tests := []struct{ name, content string }{
 		{"bad JSON", `{`},
-		{"unknown field", `{"listen":"127.0.0.1:1","bogus":true,"profiles":{"local":{"base_url":"http://x/v1","model":"m"}}}`},
+		{"unknown field", `{"listen":"127.0.0.1:1","bogus":true,` +
+			`"profiles":{"local":{"base_url":"http://x/v1","model":"m"}}}`},
 		{"no profiles", `{"listen":"127.0.0.1:18686","profiles":{}}`},
-		{"bad base_url", `{"listen":"127.0.0.1:18686","profiles":{"local":{"base_url":"not a url","model":"m"}}}`},
-		{"missing model", `{"listen":"127.0.0.1:18686","profiles":{"local":{"base_url":"http://x/v1"}}}`},
-		{"bad port", `{"listen":"127.0.0.1:99999","profiles":{"local":{"base_url":"http://x/v1","model":"m"}}}`},
-		{"negative limits", `{"listen":"127.0.0.1:18686","profiles":{"local":{"base_url":"http://x/v1","model":"m"}},"limits":{"review_rounds":-1}}`},
+		{"bad base_url", `{"listen":"127.0.0.1:18686","profiles":{"local":` +
+			`{"base_url":"not a url","model":"m"}}}`},
+		{"missing model", `{"listen":"127.0.0.1:18686","profiles":{"local":` +
+			`{"base_url":"http://x/v1"}}}`},
+		{"bad port", `{"listen":"127.0.0.1:99999","profiles":{"local":` +
+			`{"base_url":"http://x/v1","model":"m"}}}`},
+		{"negative limits", `{"listen":"127.0.0.1:18686","profiles":` +
+			`{"local":{"base_url":"http://x/v1","model":"m"}},` +
+			`"limits":{"review_rounds":-1}}`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -100,12 +112,16 @@ func TestLoadMissingFile(t *testing.T) {
 }
 
 func TestIsLoopback(t *testing.T) {
-	for _, host := range []string{"127.0.0.1", "127.5.5.5", "::1", "localhost"} {
+	for _, host := range []string{
+		"127.0.0.1", "127.5.5.5", "::1", "localhost",
+	} {
 		if !IsLoopback(host) {
 			t.Errorf("IsLoopback(%q) = false", host)
 		}
 	}
-	for _, host := range []string{"", "0.0.0.0", "192.168.1.5", "example.com", "::"} {
+	for _, host := range []string{
+		"", "0.0.0.0", "192.168.1.5", "example.com", "::",
+	} {
 		if IsLoopback(host) {
 			t.Errorf("IsLoopback(%q) = true", host)
 		}

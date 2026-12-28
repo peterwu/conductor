@@ -25,8 +25,12 @@ import (
 )
 
 func main() {
-	configPath := flag.String("config", "", "path to conductor.json (default ~/.config/conductor/conductor.json)")
-	recordDir := flag.String("record", "", "record every chat request body to this directory (test fixtures; contains prompts, keep out of git)")
+	configPath := flag.String("config", "",
+		"path to conductor.json "+
+			"(default ~/.config/conductor/conductor.json)")
+	recordDir := flag.String("record", "",
+		"record every chat request body to this directory "+
+			"(test fixtures; contains prompts, keep out of git)")
 	flag.Parse()
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	if err := run(*configPath, *recordDir, log); err != nil {
@@ -41,7 +45,8 @@ func run(configPath, recordDir string, log *slog.Logger) error {
 		if err != nil {
 			return fmt.Errorf("find home dir: %w", err)
 		}
-		configPath = filepath.Join(home, ".config", "conductor", "conductor.json")
+		configPath = filepath.Join(home, ".config", "conductor",
+			"conductor.json")
 	}
 	cfg, err := config.Load(configPath)
 	if err != nil {
@@ -64,7 +69,8 @@ func run(configPath, recordDir string, log *slog.Logger) error {
 		srv.SetStateStore(store)
 	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(context.Background(),
+		syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
 	httpSrv := &http.Server{
@@ -74,7 +80,10 @@ func run(configPath, recordDir string, log *slog.Logger) error {
 	ln, err := net.Listen("tcp", cfg.Listen)
 	if err != nil {
 		if strings.Contains(err.Error(), "address already in use") {
-			return fmt.Errorf("port %s already in use; is another conductor running? (%w)", cfg.Listen, err)
+			return fmt.Errorf(
+				"port %s already in use; "+
+					"is another conductor running? (%w)",
+				cfg.Listen, err)
 		}
 		return fmt.Errorf("listen on %s: %w", cfg.Listen, err)
 	}
@@ -82,12 +91,14 @@ func run(configPath, recordDir string, log *slog.Logger) error {
 
 	go func() {
 		<-ctx.Done()
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		shutdownCtx, cancel := context.WithTimeout(
+			context.Background(), 5*time.Second)
 		defer cancel()
 		httpSrv.Shutdown(shutdownCtx)
 	}()
 
-	if err := httpSrv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+	err = httpSrv.Serve(ln)
+	if err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return fmt.Errorf("serve: %w", err)
 	}
 	log.Info("conductor stopped")

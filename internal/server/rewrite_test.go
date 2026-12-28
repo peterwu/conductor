@@ -41,7 +41,9 @@ func sseFinish(reason string) string {
 
 // collectStream parses a rewritten stream into content text and tool
 // calls, plus the last finish_reason seen.
-func collectStream(t *testing.T, raw []byte) (content string, calls []map[string]any, finish string) {
+func collectStream(t *testing.T, raw []byte) (
+	content string, calls []map[string]any, finish string,
+) {
 	t.Helper()
 	for _, line := range strings.Split(string(raw), "\n") {
 		line = strings.TrimPrefix(line, "data:")
@@ -82,14 +84,18 @@ func TestRewriteStreamKeepsAndDrops(t *testing.T) {
 		sseContent("Dispatching.") +
 			sseToolCall(0, "c1", "subagent", `{bad`) +
 			sseToolCall(1, "c2", "read", `{"filePath":"x"}`) +
-			sseToolCall(2, "c3", "subagent", `{"agent":"worker","prompt":"do it"}`) +
+			sseToolCall(2, "c3", "subagent",
+				`{"agent":"worker","prompt":"do it"}`) +
 			sseFinish("tool_calls") + "\n\n" + "data: [DONE]\n\n")
 	apply := func(info ToolCallInfo) CallDecision {
 		switch info.ID {
 		case "c1":
 			return CallDecision{Fix: "fix one"}
 		case "c3":
-			return CallDecision{Keep: true, Arguments: `{"agent":"worker","prompt":"do it"}`}
+			return CallDecision{
+				Keep:      true,
+				Arguments: `{"agent":"worker","prompt":"do it"}`,
+			}
 		}
 		t.Errorf("apply called for non-subagent call %q", info.Name)
 		return CallDecision{}
@@ -99,11 +105,13 @@ func TestRewriteStreamKeepsAndDrops(t *testing.T) {
 	if len(fixes) != 1 || fixes[0] != "fix one" {
 		t.Errorf("fixes = %v", fixes)
 	}
-	if !strings.Contains(content, "Dispatching.") || !strings.Contains(content, "fix one") {
+	if !strings.Contains(content, "Dispatching.") ||
+		!strings.Contains(content, "fix one") {
 		t.Errorf("content = %q", content)
 	}
 	if len(calls) != 2 {
-		t.Fatalf("calls = %d, want 2 (read kept, one subagent kept)", len(calls))
+		t.Fatalf("calls = %d, want 2 (read kept, one subagent kept)",
+			len(calls))
 	}
 	if finish != "tool_calls" {
 		t.Errorf("finish = %q, want tool_calls", finish)
@@ -114,7 +122,8 @@ func TestRewriteStreamKeepsAndDrops(t *testing.T) {
 }
 
 func TestRewriteStreamAllDroppedForcesStop(t *testing.T) {
-	raw := []byte(sseToolCall(0, "c1", "subagent", `{bad`) + sseFinish("tool_calls") + "\n\n")
+	raw := []byte(sseToolCall(0, "c1", "subagent", `{bad`) +
+		sseFinish("tool_calls") + "\n\n")
 	apply := func(info ToolCallInfo) CallDecision {
 		return CallDecision{Fix: "fix one"}
 	}
@@ -126,10 +135,13 @@ func TestRewriteStreamAllDroppedForcesStop(t *testing.T) {
 }
 
 func TestRewriteJSONKeepsAndDrops(t *testing.T) {
-	raw := []byte(`{"choices":[{"index":0,"finish_reason":"tool_calls","message":{
+	raw := []byte(`{"choices":[{"index":0,` +
+		`"finish_reason":"tool_calls","message":{
 		"role":"assistant","content":"Working.","tool_calls":[
-			{"index":0,"id":"c1","type":"function","function":{"name":"subagent","arguments":"{bad"}},
-			{"index":1,"id":"c2","type":"function","function":{"name":"grep","arguments":"{}"}}
+			{"index":0,"id":"c1","type":"function",
+			 "function":{"name":"subagent","arguments":"{bad"}},
+			{"index":1,"id":"c2","type":"function",
+			 "function":{"name":"grep","arguments":"{}"}}
 		]}}]}`)
 	apply := func(info ToolCallInfo) CallDecision {
 		return CallDecision{Fix: "fix one"}
@@ -156,12 +168,16 @@ func TestRewriteJSONKeepsAndDrops(t *testing.T) {
 	c := m.Choices[0]
 	// The grep call survives, so the turn still ends in tool_calls.
 	if c.FinishReason != "tool_calls" {
-		t.Errorf("finish = %q, want tool_calls (grep call kept)", c.FinishReason)
+		t.Errorf("finish = %q, want tool_calls (grep call kept)",
+			c.FinishReason)
 	}
-	if len(c.Message.ToolCalls) != 1 || c.Message.ToolCalls[0]["id"] != "c2" {
-		t.Errorf("tool_calls = %v, want only the grep call", c.Message.ToolCalls)
+	if len(c.Message.ToolCalls) != 1 ||
+		c.Message.ToolCalls[0]["id"] != "c2" {
+		t.Errorf("tool_calls = %v, want only the grep call",
+			c.Message.ToolCalls)
 	}
-	if !strings.Contains(c.Message.Content, "Working.") || !strings.Contains(c.Message.Content, "fix one") {
+	if !strings.Contains(c.Message.Content, "Working.") ||
+		!strings.Contains(c.Message.Content, "fix one") {
 		t.Errorf("content = %q", c.Message.Content)
 	}
 }

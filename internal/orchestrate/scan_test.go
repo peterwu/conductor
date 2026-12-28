@@ -3,7 +3,8 @@ package orchestrate
 import "testing"
 
 func subagentArgs(agent, prompt string) string {
-	return `{"agent":"` + agent + `","description":"do it","prompt":"` + prompt + `"}`
+	return `{"agent":"` + agent + `","description":"do it",` +
+		`"prompt":"` + prompt + `"}`
 }
 
 func scanMessages(t *testing.T) []Message {
@@ -12,19 +13,32 @@ func scanMessages(t *testing.T) []Message {
 		{Role: "system", Content: "s"},
 		{Role: "user", Content: "add a doc comment"},
 		{Role: "assistant", ToolCalls: []ToolCall{{
-			ID: "call1", Type: "function",
-			Function: CallFunction{Name: "subagent", Arguments: subagentArgs("worker", "add doc comment to reverse.go")},
+			ID:   "call1",
+			Type: "function",
+			Function: CallFunction{
+				Name: "subagent",
+				Arguments: subagentArgs(
+					"worker", "add doc comment to reverse.go"),
+			},
 		}}},
 		{Role: "tool", ToolCallID: "call1",
-			Content: "The subagent is working in the background (sessionID: ses_aaa111). You will be notified."},
+			Content: "The subagent is working in the background " +
+				"(sessionID: ses_aaa111). You will be notified."},
 		{Role: "assistant", Content: "Worker launched."},
-		{Role: "user", Content: `<background-result kind="subagent" sessionID="ses_aaa111" state="completed" description="x">done</background-result>`},
+		{Role: "user", Content: `<background-result kind="subagent" ` +
+			`sessionID="ses_aaa111" state="completed" description="x">` +
+			`done</background-result>`},
 		{Role: "assistant", ToolCalls: []ToolCall{{
-			ID: "call2", Type: "function",
-			Function: CallFunction{Name: "subagent", Arguments: subagentArgs("checker", "verify the claim")},
+			ID:   "call2",
+			Type: "function",
+			Function: CallFunction{
+				Name:      "subagent",
+				Arguments: subagentArgs("checker", "verify the claim"),
+			},
 		}}},
 		{Role: "tool", ToolCallID: "call2",
-			Content: "The subagent is working in the background (sessionID: ses_bbb222). You will be notified."},
+			Content: "The subagent is working in the background " +
+				"(sessionID: ses_bbb222). You will be notified."},
 	}
 }
 
@@ -34,7 +48,8 @@ func TestScanOutstandingWorkerReported(t *testing.T) {
 	if checkerReported {
 		t.Error("checker should not be reported done yet")
 	}
-	if len(outstanding) != 1 || outstanding[0].Agent != "checker" || outstanding[0].Session != "ses_bbb222" {
+	if len(outstanding) != 1 || outstanding[0].Agent != "checker" ||
+		outstanding[0].Session != "ses_bbb222" {
 		t.Errorf("outstanding = %+v, want the checker ses_bbb222", outstanding)
 	}
 }
@@ -53,7 +68,9 @@ func TestScanCallsParsesArgs(t *testing.T) {
 	if len(calls) != 2 {
 		t.Fatalf("calls = %d, want 2", len(calls))
 	}
-	if calls[0].Agent != "worker" || calls[0].Prompt != "add doc comment to reverse.go" || calls[0].Session != "ses_aaa111" {
+	if calls[0].Agent != "worker" ||
+		calls[0].Prompt != "add doc comment to reverse.go" ||
+		calls[0].Session != "ses_aaa111" {
 		t.Errorf("call 0 = %+v", calls[0])
 	}
 	if calls[1].Agent != "checker" || calls[1].Session != "ses_bbb222" {
@@ -85,7 +102,11 @@ func TestSameTask(t *testing.T) {
 }
 
 func TestMessageTextParts(t *testing.T) {
-	m := Message{Content: []any{map[string]any{"text": "a"}, map[string]any{"type": "other"}, map[string]any{"text": "b"}}}
+	m := Message{Content: []any{
+		map[string]any{"text": "a"},
+		map[string]any{"type": "other"},
+		map[string]any{"text": "b"},
+	}}
 	if m.Text() != "ab" {
 		t.Errorf("Text() = %q", m.Text())
 	}

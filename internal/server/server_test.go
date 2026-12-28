@@ -34,7 +34,9 @@ func newTestServer(t *testing.T, upstream http.Handler, token string) *Server {
 	return srv
 }
 
-func do(t *testing.T, h http.Handler, req *http.Request) *httptest.ResponseRecorder {
+func do(t *testing.T, h http.Handler,
+	req *http.Request,
+) *httptest.ResponseRecorder {
 	t.Helper()
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
@@ -96,7 +98,8 @@ func TestChatNonStream(t *testing.T) {
 }
 
 func TestChatStreamRelay(t *testing.T) {
-	sse := "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\ndata: [DONE]\n\n"
+	sse := "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\n" +
+		"data: [DONE]\n\n"
 	upstream := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		io.WriteString(w, sse)
@@ -190,16 +193,18 @@ func TestRecordWritesBodies(t *testing.T) {
 }
 
 func TestRecordDisabledByDefault(t *testing.T) {
-	srv := newTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		io.WriteString(w, `{"choices":[]}`)
-	}), "")
+	srv := newTestServer(t,
+		http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			io.WriteString(w, `{"choices":[]}`)
+		}), "")
 	if srv.recordDir != "" {
 		t.Error("record dir should default to off")
 	}
 }
 
 func toolEntry(name string) string {
-	return `{"type":"function","function":{"name":"` + name + `","parameters":{"type":"object"}}}`
+	return `{"type":"function","function":{"name":"` + name +
+		`","parameters":{"type":"object"}}}`
 }
 
 func TestChatToolsFilteredToAllowlist(t *testing.T) {
@@ -213,7 +218,8 @@ func TestChatToolsFilteredToAllowlist(t *testing.T) {
 		toolEntry("browser_click") + "," + toolEntry("read") + "," +
 		toolEntry("glob") + "," + toolEntry("grep") + "," +
 		toolEntry("subagent") + "," + toolEntry("skill") + `]}`
-	req := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(body))
+	req := httptest.NewRequest("POST", "/v1/chat/completions",
+		strings.NewReader(body))
 	rec := do(t, srv.Handler(), req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d body = %s", rec.Code, rec.Body)
@@ -246,7 +252,8 @@ func TestChatWithoutSubagentPassesThrough(t *testing.T) {
 	// tools must reach upstream untouched (the model field is
 	// rewritten to the profile's real model, as always).
 	body := `{"model":"local","tools":[` + toolEntry("read") + `]}`
-	req := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(body))
+	req := httptest.NewRequest("POST", "/v1/chat/completions",
+		strings.NewReader(body))
 	rec := do(t, srv.Handler(), req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d body = %s", rec.Code, rec.Body)
@@ -288,7 +295,8 @@ func TestChatStateStoreLoaded(t *testing.T) {
 		t.Fatalf("status = %d body = %s", rec.Code, rec.Body)
 	}
 	sess := srv.sessionFor(req)
-	if sess == nil || len(sess.Tasks) != 1 || sess.Tasks[0].Title != "do a thing" {
+	if sess == nil || len(sess.Tasks) != 1 ||
+		sess.Tasks[0].Title != "do a thing" {
 		t.Errorf("session state = %+v, want the saved task", sess)
 	}
 	if srv.sessionFor(httptest.NewRequest("GET", "/v1/models", nil)) != nil {

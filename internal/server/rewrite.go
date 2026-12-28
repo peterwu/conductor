@@ -38,13 +38,19 @@ type callAcc struct {
 // apply is consulted for every subagent call; other tools are kept
 // untouched. Returns the relayed body and the corrective messages for
 // dropped calls, in call order.
-func rewriteStream(raw []byte, apply func(ToolCallInfo) CallDecision) ([]byte, []string) {
+func rewriteStream(raw []byte, apply func(ToolCallInfo) CallDecision) ([]byte,
+	[]string) {
 	frames := splitFrames(raw)
 	calls := collectCalls(frames)
 	decisions := map[int]CallDecision{}
 	for i, c := range calls {
 		if c.name == "subagent" {
-			decisions[i] = apply(ToolCallInfo{Index: c.index, ID: c.id, Name: c.name, Arguments: c.args.String()})
+			decisions[i] = apply(ToolCallInfo{
+				Index:     c.index,
+				ID:        c.id,
+				Name:      c.name,
+				Arguments: c.args.String(),
+			})
 		}
 	}
 	meta := firstMeta(frames)

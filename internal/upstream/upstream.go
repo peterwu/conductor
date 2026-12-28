@@ -60,7 +60,8 @@ func NewClient(p config.Profile, apiKey string) *Client {
 // While the upstream answers 503 with a loading message the call waits
 // and retries, bounded by maxWait and by ctx. A refused connection
 // fails fast with a hint about llamactl.
-func (c *Client) ChatCompletions(ctx context.Context, body []byte) (*http.Response, error) {
+func (c *Client) ChatCompletions(ctx context.Context,
+	body []byte) (*http.Response, error) {
 	payload, err := c.prepare(body)
 	if err != nil {
 		return nil, err
@@ -72,13 +73,17 @@ func (c *Client) ChatCompletions(ctx context.Context, body []byte) (*http.Respon
 			if ctxErr := ctx.Err(); ctxErr != nil {
 				return nil, ctxErr
 			}
-			return nil, fmt.Errorf("upstream %s unreachable: %w (is the router running? try: llamactl service start)", c.endpoint, err)
+			return nil, fmt.Errorf(
+				"upstream %s unreachable: %w "+
+					"(is the router running? try: llamactl service start)",
+				c.endpoint, err)
 		}
 		if isLoading(resp) {
 			io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 			resp.Body.Close()
 			if !time.Now().Before(deadline) {
-				return nil, fmt.Errorf("upstream %s still loading after %s", c.endpoint, c.maxWait)
+				return nil, fmt.Errorf("upstream %s still loading after %s",
+					c.endpoint, c.maxWait)
 			}
 			if !sleepCtx(ctx, c.retryInterval) {
 				return nil, ctx.Err()
@@ -104,8 +109,10 @@ func (c *Client) prepare(body []byte) ([]byte, error) {
 	return json.Marshal(req)
 }
 
-func (c *Client) do(ctx context.Context, payload []byte) (*http.Response, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.endpoint, bytes.NewReader(payload))
+func (c *Client) do(ctx context.Context,
+	payload []byte) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
+		c.endpoint, bytes.NewReader(payload))
 	if err != nil {
 		return nil, err
 	}

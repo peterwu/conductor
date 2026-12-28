@@ -19,7 +19,8 @@ import (
 // requestMessages decodes a chat request into the flags and messages
 // orchestration needs. The bool reports whether the request carries
 // the subagent tool; everything else about the body is irrelevant.
-func requestMessages(body []byte) (messages []orchestrate.Message, orchestrated bool) {
+func requestMessages(body []byte) (messages []orchestrate.Message,
+	orchestrated bool) {
 	var fields struct {
 		Tools    []orchestrate.Tool    `json:"tools"`
 		Messages []orchestrate.Message `json:"messages"`
@@ -35,7 +36,8 @@ func requestMessages(body []byte) (messages []orchestrate.Message, orchestrated 
 // the correction counters and records the tasks conductor lets
 // through. The returned closure must be applied once per subagent
 // call, in call order.
-func (s *Server) enforce(sess *state.Session, messages []orchestrate.Message) func(ToolCallInfo) CallDecision {
+func (s *Server) enforce(sess *state.Session,
+	messages []orchestrate.Message) func(ToolCallInfo) CallDecision {
 	outstanding, _ := orchestrate.ScanOutstanding(messages)
 	workerOutstanding := 0
 	for _, c := range outstanding {
@@ -71,7 +73,9 @@ func (s *Server) enforce(sess *state.Session, messages []orchestrate.Message) fu
 				corrections[key]++
 				return CallDecision{Fix: fix}
 			}
-			return CallDecision{Fix: fix + " (this call was already corrected once; proceed without the subagent)"}
+			return CallDecision{Fix: fix +
+				" (this call was already corrected once;" +
+				" proceed without the subagent)"}
 		}
 		agent, _ := clean["agent"].(string)
 		prompt, _ := clean["prompt"].(string)
@@ -80,20 +84,35 @@ func (s *Server) enforce(sess *state.Session, messages []orchestrate.Message) fu
 		// was already dispatched in this same response.
 		for _, o := range outstanding {
 			if orchestrate.SameTask(o, call) {
-				return CallDecision{Fix: fmt.Sprintf("a %s is already working on this exact task; wait for its report instead of dispatching it again", agent)}
+				return CallDecision{Fix: fmt.Sprintf(
+					"a %s is already working on this exact task; "+
+						"wait for its report instead of dispatching it again",
+					agent)}
 			}
 		}
 		for _, k := range kept {
 			if orchestrate.SameTask(k, call) {
-				return CallDecision{Fix: fmt.Sprintf("this exact %s task was already dispatched in this turn; wait for its report", agent)}
+				return CallDecision{Fix: fmt.Sprintf(
+					"this exact %s task was already dispatched "+
+						"in this turn; wait for its report",
+					agent)}
 			}
 		}
 		if agent == "worker" {
-			if !orchestrate.CanStartWorker(workerOutstanding+len(kept), workerLimit) {
-				return CallDecision{Fix: fmt.Sprintf("the parallel-worker limit (%d) is reached; wait for the running workers to report before dispatching more", workerLimit)}
+			if !orchestrate.CanStartWorker(workerOutstanding+len(kept),
+				workerLimit) {
+				return CallDecision{Fix: fmt.Sprintf(
+					"the parallel-worker limit (%d) is reached; "+
+						"wait for the running workers to report "+
+						"before dispatching more",
+					workerLimit)}
 			}
 			if !orchestrate.CanFixRound(rounds, roundLimit) {
-				return CallDecision{Fix: fmt.Sprintf("the review limit (%d fix rounds) is reached; report what is unresolved instead of dispatching another fix", roundLimit)}
+				return CallDecision{Fix: fmt.Sprintf(
+					"the review limit (%d fix rounds) is reached; "+
+						"report what is unresolved instead of "+
+						"dispatching another fix",
+					roundLimit)}
 			}
 			kept = append(kept, call)
 		}
@@ -106,7 +125,10 @@ func (s *Server) enforce(sess *state.Session, messages []orchestrate.Message) fu
 		}
 		args, err := json.Marshal(clean)
 		if err != nil {
-			return CallDecision{Fix: "subagent arguments could not be re-encoded; resend the call"}
+			return CallDecision{
+				Fix: "subagent arguments could not be " +
+					"re-encoded; resend the call",
+			}
 		}
 		return CallDecision{Keep: true, Arguments: string(args)}
 	}
