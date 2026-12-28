@@ -13,7 +13,7 @@ behaviour.
 
 ## Language and dependencies
 
-- Go, standard library only. No third-party dependencies.
+- Go, use standard library as much as possible to avoid third-party dependencies.
 - Single binary. Module path: github.com/peterwu/conductor.
 
 ## Code style
