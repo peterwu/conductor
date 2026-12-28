@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"strconv"
+	"strings"
 )
 
 // Config is the on-disk shape of conductor.json.
@@ -24,6 +25,10 @@ type Config struct {
 	Profiles map[string]Profile `json:"profiles"`
 	// Limits caps orchestration behaviour (used from Phase 2 on).
 	Limits Limits `json:"limits"`
+	// FallbackModels lists providerID/modelID values the
+	// orchestrator may assign to subagents via the subagent tool's
+	// model parameter. Empty means no overrides are allowed.
+	FallbackModels []string `json:"fallback_models,omitempty"`
 }
 
 // Profile describes one upstream model.
@@ -109,6 +114,13 @@ func (c *Config) validate() error {
 	}
 	if c.Limits.ReviewRounds == 0 {
 		c.Limits.ReviewRounds = defaultReviewRounds
+	}
+	for i, m := range c.FallbackModels {
+		provider, modelID, ok := strings.Cut(m, "/")
+		if !ok || provider == "" || modelID == "" {
+			return fmt.Errorf("fallback_models[%d]: %q must be "+
+				"providerID/modelID", i, m)
+		}
 	}
 	return nil
 }

@@ -257,3 +257,47 @@ func TestEnforceNonSubagentRequestsUnchanged(t *testing.T) {
 		t.Errorf("pass-through response changed:\n%s\nwant\n%s", rec.Body, raw)
 	}
 }
+
+func TestEnforceFallbackModelAllowed(t *testing.T) {
+	srv := newEnforceTestServer(t, string(
+		sseContent("Dispatching.")+sseToolCall(0, "c1", "subagent",
+			`{"agent":"worker","prompt":"fix the parser",`+
+				`"model":"local/qwen4-35b-a3b"}`)+
+			sseFinish("tool_calls")+"\n\n"))
+	srv.cfg.FallbackModels = []string{"local/qwen4-35b-a3b"}
+	rec := enforcePost(t, srv, "ses_fb1",
+		[]any{map[string]any{"role": "user", "content": "go"}})
+	_, calls, _ := collectStream(t, rec.Body.Bytes())
+	if len(calls) != 1 {
+		t.Fatalf("calls = %v, want one kept call", calls)
+	}
+	var gotArgs map[string]any
+	fn, _ := calls[0]["function"].(map[string]any)
+	if err := json.Unmarshal([]byte(fn["arguments"].(string)),
+		&gotArgs); err != nil {
+		t.Fatal(err)
+	}
+	if gotArgs["model"] != "local/qwen4-35b-a3b" {
+		t.Errorf("model = %v, want the fallback override kept",
+			gotArgs["model"])
+	}
+}
+
+func TestEnforceFallbackModelRejected(t *testing.T) {
+	srv := newEnforceTestServer(t, string(
+		sseToolCall(0, "c1", "subagent",
+			`{"agent":"worker","prompt":"fix the parser",`+
+				`"model":"deepseek/coder"}`)+
+			sseFinish("tool_calls")+"\n\n"))
+	srv.cfg.FallbackModels = []string{"local/qwen4-35b-a3b"}
+	rec := enforcePost(t, srv, "ses_fb2",
+		[]any{map[string]any{"role": "user", "content": "go"}})
+	if !strings.Contains(rec.Body.String(),
+		"not an allowed fallback model") {
+		t.Errorf("no corrective message: %s", rec.Body)
+	}
+	_, calls, _ := collectStream(t, rec.Body.Bytes())
+	if len(calls) != 0 {
+		t.Errorf("disallowed call dispatched: %v", calls)
+	}
+}

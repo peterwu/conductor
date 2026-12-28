@@ -2,6 +2,7 @@ package orchestrate
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -55,7 +56,7 @@ func TestHasSubagent(t *testing.T) {
 
 func check(t *testing.T, raw string) map[string]any {
 	t.Helper()
-	clean, fix := CheckSubagentArgs(raw)
+	clean, fix := CheckSubagentArgs(raw, nil)
 	if fix != "" {
 		t.Fatalf("CheckSubagentArgs(%s) fix = %q", raw, fix)
 	}
@@ -98,7 +99,7 @@ func TestCheckSubagentArgsInvalid(t *testing.T) {
 		`{"agent":"worker","prompt":"  "}`: "blank prompt",
 	}
 	for raw, want := range cases {
-		clean, fix := CheckSubagentArgs(raw)
+		clean, fix := CheckSubagentArgs(raw, nil)
 		if clean != nil || fix == "" {
 			t.Errorf("CheckSubagentArgs(%s) = (%v, %q), want failure",
 				raw, clean, fix)
@@ -141,5 +142,52 @@ func TestCheckSubagentArgsRoundTrip(t *testing.T) {
 	}
 	if _, ok := back["files"]; !ok {
 		t.Error("unrecognised keys should survive")
+	}
+}
+
+func TestCheckSubagentArgsFallbackAllowed(t *testing.T) {
+	fallback := []string{"local/qwen4-35b-a3b"}
+	clean, fix := CheckSubagentArgs(`{"agent":"worker","prompt":`+
+		`"fix the parser","model":"local/qwen4-35b-a3b"}`,
+		fallback)
+	if fix != "" {
+		t.Fatalf("fix = %q, want the allowed override kept", fix)
+	}
+	if clean["model"] != "local/qwen4-35b-a3b" {
+		t.Errorf("model = %v, want the fallback override kept",
+			clean["model"])
+	}
+	if clean["agent"] != "worker" {
+		t.Errorf("agent = %v", clean["agent"])
+	}
+}
+
+func TestCheckSubagentArgsFallbackRejected(t *testing.T) {
+	fallback := []string{"local/qwen4-35b-a3b"}
+	clean, fix := CheckSubagentArgs(`{"agent":"worker","prompt":`+
+		`"fix the parser","model":"deepseek/coder"}`, fallback)
+	if clean != nil {
+		t.Errorf("clean = %v, want nil on rejection", clean)
+	}
+	if !strings.Contains(fix, "not an allowed fallback model") ||
+		!strings.Contains(fix, "local/qwen4-35b-a3b") {
+		t.Errorf("fix = %q, want it to name the allowed model",
+			fix)
+	}
+}
+
+func TestCheckSubagentArgsFallbackStripsAliasKeys(t *testing.T) {
+	fallback := []string{"local/qwen4-35b-a3b"}
+	clean, fix := CheckSubagentArgs(`{"agent":"worker","prompt":"x",`+
+		`"model":"local/qwen4-35b-a3b","modelID":"zzz",`+
+		`"provider":"opencode"}`, fallback)
+	if fix != "" {
+		t.Fatalf("fix = %q", fix)
+	}
+	if _, ok := clean["modelID"]; ok {
+		t.Error("modelID alias should be stripped")
+	}
+	if _, ok := clean["provider"]; ok {
+		t.Error("provider alias should be stripped")
 	}
 }

@@ -147,6 +147,7 @@ Fields:
 | `profiles.*.api_key_env` | Name of the environment variable holding an API key, for cloud profiles. |
 | `limits.parallel_workers` | Max outstanding worker dispatches; defaults to 3. |
 | `limits.review_rounds` | Max fix rounds per session; defaults to 3. |
+| `fallback_models` | Optional list of `providerID/modelID` values the orchestrator may assign to subagents (e.g. a local model used when a free-tier model is rate-limited). Empty means all model overrides are stripped. |
 
 Unknown fields are rejected at startup.
 

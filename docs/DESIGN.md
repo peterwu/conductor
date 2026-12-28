@@ -56,7 +56,7 @@ or see a diff. It also means a worker doesn't check its own work.
 | Rule | Behaviour |
 |---|---|
 | **Tool allowlist** | Only `read`, `glob`, `grep` and `subagent` reach the model; calls to anything else are rejected |
-| **Call checking** | Agent must be `worker` or `checker`; model overrides are removed; a malformed call is retried once |
+| **Call checking** | Agent must be `worker` or `checker`; model overrides are removed unless the model is listed in the configured `fallback_models` allowlist; a malformed call is retried once |
 | **Task format** | Each task states its goal, files, constraints and how to verify it |
 | **Parallel work** | Up to 3 workers; tasks listing the same files run one after another |
 | **Waiting** | A duplicate `subagent` call for an outstanding task is dropped with a corrective message; everything else passes through untouched |
@@ -84,7 +84,7 @@ limit and correction budget survive compaction via the session state.
 | Model loading or waking up | Keep the connection alive and wait |
 | Router not running | Clear error suggesting `llamactl service start` |
 | Worker fails or is cancelled | Count it as finished and let the orchestrator decide |
-| Free limit reached | Report it; never switch to a paid model automatically |
+| Free limit reached | Report it; the orchestrator may re-dispatch on a `fallback_models` model (e.g. local), but never switch to a paid model automatically |
 | Port already in use | Exit with a clear error |
 
 ### Security
@@ -143,7 +143,8 @@ that llama.cpp reads from SSD by default.
       "api_key_env": "ZEN_API_KEY"
     }
   },
-  "limits": { "parallel_workers": 3, "review_rounds": 3 }
+  "limits": { "parallel_workers": 3, "review_rounds": 3 },
+  "fallback_models": ["local/qwen4-35b-a3b"]
 }
 ```
 

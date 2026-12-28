@@ -62,7 +62,8 @@ func (s *Server) enforce(sess *state.Session,
 	roundLimit := s.cfg.Limits.ReviewRounds
 	var kept []orchestrate.SubagentCall
 	return func(info ToolCallInfo) CallDecision {
-		clean, fix := orchestrate.CheckSubagentArgs(info.Arguments)
+		clean, fix := orchestrate.CheckSubagentArgs(info.Arguments,
+			s.cfg.FallbackModels)
 		if fix != "" {
 			// Malformed call: correct it once per call site. The call
 			// ID changes on every retry, so sites are keyed by the

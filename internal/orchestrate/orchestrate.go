@@ -86,16 +86,19 @@ type CallFunction struct {
 type SubagentArgs struct {
 	Agent  string
 	Prompt string
-	Model  string // must be stripped before forwarding
+	// Model is kept only when it is in the configured fallback
+	// allowlist; otherwise it is stripped before forwarding.
+	Model string
 }
 
 // CheckSubagentArgs validates one subagent tool call and normalises
 // its arguments: the agent key is canonicalised, model overrides are
-// stripped, and every other key is preserved as-is. It returns the
-// cleaned arguments and, on failure, a corrective message for the
-// model. The message never quotes the model's full arguments, only
-// the problem.
-func CheckSubagentArgs(raw string) (clean map[string]any, fix string) {
+// kept only when listed in the fallback allowlist, and every other
+// key is preserved as-is. It returns the cleaned arguments and, on
+// failure, a corrective message for the model. The message never
+// quotes the model's full arguments, only the problem.
+func CheckSubagentArgs(raw string, fallback []string) (
+	clean map[string]any, fix string) {
 	var args map[string]any
 	if err := json.Unmarshal([]byte(raw), &args); err != nil {
 		return nil, "subagent arguments are not valid JSON; " +
@@ -118,8 +121,20 @@ func CheckSubagentArgs(raw string) (clean map[string]any, fix string) {
 		return nil, "subagent call is missing the task description; " +
 			"state the goal, files, constraints and how to verify the result"
 	}
-	// Model overrides are not allowed: agents pin their own models.
-	for _, k := range []string{"model", "modelID", "provider"} {
+	// Model overrides: agents pin their own models, but the
+	// orchestrator may assign a configured fallback model. With
+	// no fallback configured, overrides are stripped as before.
+	allowedModel := sa.Model != "" && slices.Contains(fallback, sa.Model)
+	if sa.Model != "" && !allowedModel && len(fallback) > 0 {
+		return nil, fmt.Sprintf("model %q is not an allowed "+
+			"fallback model; allowed: %s; resend the call "+
+			"without the model field", sa.Model,
+			strings.Join(fallback, ", "))
+	}
+	if !allowedModel {
+		delete(args, "model")
+	}
+	for _, k := range []string{"modelID", "provider"} {
 		delete(args, k)
 	}
 	args["agent"] = sa.Agent

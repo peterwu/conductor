@@ -72,7 +72,10 @@ func ScanCalls(messages []Message) []SubagentCall {
 				if tc.Function.Name != SubagentTool {
 					continue
 				}
-				args, _ := CheckSubagentArgs(tc.Function.Arguments)
+				// History scan: no policy enforcement here, so
+				// no fallback allowlist is applied.
+				args, _ := CheckSubagentArgs(
+					tc.Function.Arguments, nil)
 				c := SubagentCall{ID: tc.ID}
 				if args != nil {
 					c.Agent, _ = args["agent"].(string)

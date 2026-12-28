@@ -95,6 +95,9 @@ func TestLoadInvalid(t *testing.T) {
 		{"negative limits", `{"listen":"127.0.0.1:18686","profiles":` +
 			`{"local":{"base_url":"http://x/v1","model":"m"}},` +
 			`"limits":{"review_rounds":-1}}`},
+		{"bad fallback entry", `{"listen":"127.0.0.1:18686",` +
+			`"profiles":{"local":{"base_url":"http://x/v1",` +
+			`"model":"m"}},"fallback_models":["no-slash"]}`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -108,6 +111,25 @@ func TestLoadInvalid(t *testing.T) {
 func TestLoadMissingFile(t *testing.T) {
 	if _, err := Load(filepath.Join(t.TempDir(), "nope.json")); err == nil {
 		t.Error("want error for missing file, got nil")
+	}
+}
+
+func TestLoadFallbackModels(t *testing.T) {
+	c, err := Load(writeConfig(t, `{"listen":"127.0.0.1:18686",`+
+		`"profiles":{"local":{"base_url":"http://x/v1","model":"m"}},`+
+		`"fallback_models":["local/qwen4-35b-a3b","local/other"]}`))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	want := []string{"local/qwen4-35b-a3b", "local/other"}
+	if len(c.FallbackModels) != len(want) {
+		t.Fatalf("FallbackModels = %v, want %v", c.FallbackModels, want)
+	}
+	for i := range want {
+		if c.FallbackModels[i] != want[i] {
+			t.Errorf("FallbackModels[%d] = %q, want %q", i,
+				c.FallbackModels[i], want[i])
+		}
 	}
 }
 
