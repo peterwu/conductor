@@ -152,11 +152,19 @@ Unknown fields are rejected at startup.
 
 ## Install
 
-Build and install the binary (requires Go):
+Build and install with make (requires Go):
 
 ```sh
-GOBIN=~/.local/bin go install .
+make install          # installs to ~/.local/bin/conductor
 ```
+
+To install system-wide instead (once the project matures):
+
+```sh
+make install PREFIX=/usr/local
+```
+
+Other targets: `make build` (compile only), `make test`, `make clean`.
 
 ## Running the service (macOS)
 
