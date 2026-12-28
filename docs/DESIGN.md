@@ -1,6 +1,6 @@
 # Conductor: LLM orchestrator for opencode
 
-Status: draft for review, 27 December 2026. Nothing has been built or run yet.
+Status: Phases 0–2 are implemented and verified end-to-end, 27 December 2026.
 
 Conductor is a small local provider that lets a read-only orchestrator model
 direct DeepSeek workers inside opencode. The design is based on the opencode
@@ -59,8 +59,8 @@ or see a diff. It also means a worker doesn't check its own work.
 | **Call checking** | Agent must be `worker` or `checker`; model overrides are removed; a malformed call is retried once |
 | **Task format** | Each task states its goal, files, constraints and how to verify it |
 | **Parallel work** | Up to 3 workers; tasks listing the same files run one after another |
-| **Waiting** | While reports are outstanding, Conductor answers "2 of 3 done" itself, without a model call |
-| **Review limit** | At most 3 fix rounds per request, then it reports what's unresolved |
+| **Waiting** | A duplicate `subagent` call for an outstanding task is dropped with a corrective message; everything else passes through untouched |
+| **Review limit** | At most 3 fix rounds per session, tracked across requests, then it reports what's unresolved |
 | **Pass-through** | Requests without the `subagent` tool, such as titles and compaction, go straight to the model |
 
 ### State
@@ -68,7 +68,9 @@ or see a diff. It also means a worker doesn't check its own work.
 Worker status is rebuilt from the conversation opencode sends each time.
 opencode identifies the session in the `x-opencode-session-id` header. A small
 private file per session holds task titles and round counts, so restarts and
-compaction don't lose them.
+compaction don't lose them. The files live in
+`$XDG_STATE_HOME/conductor/sessions/`, falling back to
+`~/.local/state/conductor/sessions/`. Save failures are logged, not fatal.
 
 ### Failures
 
@@ -241,7 +243,7 @@ conductor/
   internal/upstream/      calls to llama.cpp or a cloud model
   internal/orchestrate/   the rules in section 4
   internal/state/         per-session plan file
-  testdata/               recorded opencode requests
+  testdata/               recorded opencode requests (gitignored)
 ```
 
 ## 7. Implementation plan

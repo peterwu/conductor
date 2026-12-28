@@ -23,10 +23,13 @@ docs/                   design document and architecture diagram
 
 ## Status
 
-Phase 1 (pass-through server) is implemented. opencode talks to
-conductor at `http://127.0.0.1:18686/v1` via the `conductor` provider
-in `~/.config/opencode/opencode.json`; conductor forwards to the local
-llama.cpp router. Phase 2 (orchestration) is next.
+Phase 2 (orchestration) is implemented. opencode talks to conductor at
+`http://127.0.0.1:18686/v1` via the `conductor` provider in
+`~/.config/opencode/opencode.json`; conductor forwards to the local
+llama.cpp router and checks every `subagent` call against the rules in
+[docs/DESIGN.md](docs/DESIGN.md) before it reaches opencode. Requests
+without the `subagent` tool pass through untouched. Phases 0–2 are
+verified end-to-end on live traffic; phase 3 (robustness) is next.
 
 ## Install
 
@@ -50,6 +53,10 @@ example pointing at a local llama.cpp router:
   }
 }
 ```
+
+For capturing test fixtures, run with `-record DIR` to save every chat
+request body to DIR. The files contain prompts; `testdata/recorded/` is
+gitignored.
 
 ## Running the service (macOS)
 
