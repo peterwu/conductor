@@ -294,6 +294,11 @@ func (s *Server) handleChat(w http.ResponseWriter, r *http.Request) {
 			"bytes", len(out), "duration", time.Since(start))
 		return
 	}
+	// Forward the upstream content type so streamed responses keep
+	// their text/event-stream type instead of being sniffed.
+	if ct := resp.Header.Get("Content-Type"); ct != "" {
+		w.Header().Set("Content-Type", ct)
+	}
 	w.WriteHeader(resp.StatusCode)
 	rc := http.NewResponseController(w)
 	var n int64

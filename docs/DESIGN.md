@@ -1,6 +1,6 @@
 # Conductor: LLM orchestrator for opencode
 
-Status: Phases 0–2 are implemented and verified end-to-end, 27 December 2026.
+Status: Phases 0–3 are implemented and verified end-to-end, 27 December 2026.
 
 Conductor is a small local provider that lets a read-only orchestrator model
 direct DeepSeek workers inside opencode. The design is based on the opencode
@@ -71,6 +71,11 @@ private file per session holds task titles and round counts, so restarts and
 compaction don't lose them. The files live in
 `$XDG_STATE_HOME/conductor/sessions/`, falling back to
 `~/.local/state/conductor/sessions/`. Save failures are logged, not fatal.
+
+Compaction has one known gap: duplicate-dispatch detection reads only the
+conversation, so once compaction strips the background tool results an
+identical dispatch of a still-running task is allowed again. The round
+limit and correction budget survive compaction via the session state.
 
 ### Failures
 
