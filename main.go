@@ -5,11 +5,77 @@
 package main
 
 import (
+	"context"
+	"errors"
+	"flag"
 	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
 	"os"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/peterwu/conductor/internal/config"
+	"github.com/peterwu/conductor/internal/server"
 )
 
 func main() {
-	fmt.Fprintln(os.Stderr, "conductor: not implemented yet; see docs/DESIGN.md")
-	os.Exit(2)
+	configPath := flag.String("config", "", "path to conductor.json (default ~/.config/conductor/conductor.json)")
+	flag.Parse()
+	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
+	if err := run(*configPath, log); err != nil {
+		log.Error("fatal", "err", err)
+		os.Exit(1)
+	}
+}
+
+func run(configPath string, log *slog.Logger) error {
+	if configPath == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return fmt.Errorf("find home dir: %w", err)
+		}
+		configPath = filepath.Join(home, ".config", "conductor", "conductor.json")
+	}
+	cfg, err := config.Load(configPath)
+	if err != nil {
+		return err
+	}
+	srv, err := server.New(cfg, log)
+	if err != nil {
+		return err
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	httpSrv := &http.Server{
+		Handler:           srv.Handler(),
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+	ln, err := net.Listen("tcp", cfg.Listen)
+	if err != nil {
+		if strings.Contains(err.Error(), "address already in use") {
+			return fmt.Errorf("port %s already in use; is another conductor running? (%w)", cfg.Listen, err)
+		}
+		return fmt.Errorf("listen on %s: %w", cfg.Listen, err)
+	}
+	log.Info("conductor listening", "addr", cfg.Listen, "config", configPath)
+
+	go func() {
+		<-ctx.Done()
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		httpSrv.Shutdown(shutdownCtx)
+	}()
+
+	if err := httpSrv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		return fmt.Errorf("serve: %w", err)
+	}
+	log.Info("conductor stopped")
+	return nil
 }
