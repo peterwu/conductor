@@ -153,16 +153,17 @@ Unknown fields are rejected at startup.
 
 ## Install
 
-Build and install with make (requires Go):
+Build and install with make (requires Go). The default location is
+system-wide, so it needs sudo:
 
 ```sh
-make install          # installs to ~/.local/bin/conductor
+sudo make install      # installs to /usr/local/bin/conductor
 ```
 
-To install system-wide instead (once the project matures):
+For a per-user install instead:
 
 ```sh
-make install PREFIX=/usr/local
+make install PREFIX=$HOME/.local
 ```
 
 Other targets: `make build` (compile only), `make test`, `make clean`.

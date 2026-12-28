@@ -1,13 +1,15 @@
 # conductor — build and deploy the conductor binary.
 #
-# Default install location is the per-user ~/.local/bin. Once the
-# project matures and a system-wide install is appropriate, use:
+# Default install location is the system-wide /usr/local/bin, which
+# needs sudo:
 #
-#	make install PREFIX=/usr/local
+#	sudo make install
 #
-# (add sudo if your /usr/local/bin is not user-writable)
+# For a per-user install instead (no sudo needed):
+#
+#	make install PREFIX=$(HOME)/.local
 
-PREFIX ?= $(HOME)/.local
+PREFIX ?= /usr/local
 BINDIR  = $(PREFIX)/bin
 
 BINARY = conductor

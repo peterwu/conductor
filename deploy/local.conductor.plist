@@ -8,7 +8,7 @@
 	<string>Interactive</string>
 	<key>ProgramArguments</key>
 	<array>
-		<string>/Users/peter/.local/bin/conductor</string>
+		<string>/usr/local/bin/conductor</string>
 	</array>
 	<key>RunAtLoad</key>
 	<false/>
