@@ -216,10 +216,18 @@ func (s *Server) handleChat(w http.ResponseWriter, r *http.Request) {
 	if filtered {
 		s.log.Info("tools filtered to allowlist")
 	}
-	// Per-session state is loaded now for logging; enforcement lands
-	// with the response-side rules.
-	if sess := s.sessionFor(r); sess != nil {
-		s.log.Debug("session state", "tasks", len(sess.Tasks), "fix_rounds", sess.FixRounds)
+	// Orchestration: requests carrying the subagent tool also get
+	// their response rewritten, so tool calls can be checked against
+	// the rules before opencode sees them.
+	messages, orchestrated := requestMessages(body)
+	// Per-session state tracks tasks and corrections across requests.
+	var sess *state.Session
+	sessID := r.Header.Get("x-opencode-session-id")
+	if orchestrated {
+		sess = s.sessionFor(r)
+		if sess != nil {
+			s.log.Debug("session state", "tasks", len(sess.Tasks), "fix_rounds", sess.FixRounds)
+		}
 	}
 	// Accept both "local" and "conductor/local" for robustness.
 	name := strings.TrimPrefix(req.Model, "conductor/")
@@ -236,6 +244,42 @@ func (s *Server) handleChat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer resp.Body.Close()
+	// Response-side enforcement: buffer the whole response when the
+	// request carried the subagent tool, so tool calls can be checked
+	// before they reach opencode. Everything else keeps the Phase-1
+	// streaming relay.
+	streaming := strings.HasPrefix(resp.Header.Get("Content-Type"), "text/event-stream")
+	if orchestrated && resp.StatusCode == http.StatusOK {
+		raw, rerr := io.ReadAll(resp.Body)
+		if rerr != nil {
+			s.log.Warn("upstream body read failed", "err", rerr)
+			writeError(w, http.StatusBadGateway, "read upstream response: "+rerr.Error())
+			return
+		}
+		apply := s.enforce(sess, messages)
+		var out []byte
+		var fixes []string
+		if streaming {
+			out, fixes = rewriteStream(raw, apply)
+		} else {
+			out, fixes = rewriteJSON(raw, apply)
+		}
+		if len(fixes) > 0 {
+			s.log.Info("subagent calls rewritten", "blocked", len(fixes))
+		}
+		if sess != nil && s.store != nil && sessID != "" {
+			sess.FixRounds = max(sess.FixRounds, orchestrate.CountCheckerReports(messages))
+			if err := s.store.Save(sessID, sess); err != nil {
+				s.log.Warn("session save failed", "err", err)
+			}
+		}
+		w.Header().Set("Content-Type", resp.Header.Get("Content-Type"))
+		w.WriteHeader(http.StatusOK)
+		w.Write(out)
+		s.log.Info("chat", "profile", name, "status", resp.StatusCode,
+			"bytes", len(out), "duration", time.Since(start))
+		return
+	}
 	w.WriteHeader(resp.StatusCode)
 	rc := http.NewResponseController(w)
 	var n int64
