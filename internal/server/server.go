@@ -18,6 +18,8 @@ import (
 	"time"
 
 	"github.com/peterwu/conductor/internal/config"
+	"github.com/peterwu/conductor/internal/orchestrate"
+	"github.com/peterwu/conductor/internal/state"
 	"github.com/peterwu/conductor/internal/upstream"
 )
 
@@ -29,6 +31,7 @@ type Server struct {
 	log       *slog.Logger
 	recordDir string
 	recordSeq atomic.Int64
+	store     *state.Store
 }
 
 // New builds a server for the config, creating one upstream client per
@@ -63,6 +66,69 @@ func (s *Server) SetRecordDir(dir string) error {
 	}
 	s.recordDir = dir
 	return nil
+}
+
+// SetStateStore enables per-session state: conductor tracks delegated
+// tasks and round counts keyed by the x-opencode-session-id header, so
+// they survive restarts and compaction. Without a store, orchestration
+// limits are not enforced.
+func (s *Server) SetStateStore(store *state.Store) {
+	s.store = store
+}
+
+// sessionFor loads the session state for a request, or nil when state
+// is disabled or opencode sent no session id. Load failures are
+// logged, not fatal: the request still goes through.
+func (s *Server) sessionFor(r *http.Request) *state.Session {
+	if s.store == nil {
+		return nil
+	}
+	id := r.Header.Get("x-opencode-session-id")
+	if id == "" {
+		return nil
+	}
+	sess, err := s.store.Load(id)
+	if err != nil {
+		s.log.Warn("session load failed", "err", err)
+		return nil
+	}
+	return sess
+}
+
+// filterToolsInBody applies the tool allowlist to a chat request body.
+// Requests without the subagent tool (titles, compaction) and bodies
+// that don't parse as expected pass through unchanged; the second
+// return value reports whether the tools were rewritten. Only the
+// "tools" field is replaced; every other field is preserved verbatim.
+func filterToolsInBody(body []byte) ([]byte, bool, error) {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(body, &fields); err != nil {
+		return nil, false, err
+	}
+	if len(fields["tools"]) == 0 {
+		return body, false, nil
+	}
+	var tools []orchestrate.Tool
+	if err := json.Unmarshal(fields["tools"], &tools); err != nil {
+		return body, false, nil // unexpected shape: pass through
+	}
+	if !orchestrate.HasSubagent(tools) {
+		return body, false, nil
+	}
+	kept, removed := orchestrate.FilterTools(tools)
+	if !removed {
+		return body, false, nil
+	}
+	data, err := json.Marshal(kept)
+	if err != nil {
+		return nil, false, err
+	}
+	fields["tools"] = data
+	out, err := json.Marshal(fields)
+	if err != nil {
+		return nil, false, err
+	}
+	return out, true, nil
 }
 
 // record writes one request body to the record directory, if set.
@@ -139,6 +205,22 @@ func (s *Server) handleChat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.record(body)
+	// Orchestration: requests carrying the subagent tool get the tool
+	// allowlist applied; everything else (titles, compaction) passes
+	// through untouched. Recording keeps the original body so fixtures
+	// show exactly what opencode sent.
+	fwd, filtered, err := filterToolsInBody(body)
+	if err != nil {
+		fwd = body
+	}
+	if filtered {
+		s.log.Info("tools filtered to allowlist")
+	}
+	// Per-session state is loaded now for logging; enforcement lands
+	// with the response-side rules.
+	if sess := s.sessionFor(r); sess != nil {
+		s.log.Debug("session state", "tasks", len(sess.Tasks), "fix_rounds", sess.FixRounds)
+	}
 	// Accept both "local" and "conductor/local" for robustness.
 	name := strings.TrimPrefix(req.Model, "conductor/")
 	client, ok := s.clients[name]
@@ -147,7 +229,7 @@ func (s *Server) handleChat(w http.ResponseWriter, r *http.Request) {
 			req.Model, strings.Join(s.profileNames(), ", ")))
 		return
 	}
-	resp, err := client.ChatCompletions(r.Context(), body)
+	resp, err := client.ChatCompletions(r.Context(), fwd)
 	if err != nil {
 		s.log.Warn("upstream failed", "profile", name, "err", err, "duration", time.Since(start))
 		writeError(w, http.StatusBadGateway, err.Error())

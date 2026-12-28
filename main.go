@@ -21,6 +21,7 @@ import (
 
 	"github.com/peterwu/conductor/internal/config"
 	"github.com/peterwu/conductor/internal/server"
+	"github.com/peterwu/conductor/internal/state"
 )
 
 func main() {
@@ -52,6 +53,15 @@ func run(configPath, recordDir string, log *slog.Logger) error {
 	}
 	if err := srv.SetRecordDir(recordDir); err != nil {
 		return err
+	}
+	// Per-session state lives under the XDG state dir; a failure here
+	// is not fatal, orchestration just runs without enforcement.
+	if dir, err := state.DefaultDir(); err != nil {
+		log.Warn("state dir unavailable", "err", err)
+	} else if store, err := state.New(dir); err != nil {
+		log.Warn("state store unavailable", "err", err)
+	} else {
+		srv.SetStateStore(store)
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
