@@ -25,15 +25,16 @@ import (
 
 func main() {
 	configPath := flag.String("config", "", "path to conductor.json (default ~/.config/conductor/conductor.json)")
+	recordDir := flag.String("record", "", "record every chat request body to this directory (test fixtures; contains prompts, keep out of git)")
 	flag.Parse()
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
-	if err := run(*configPath, log); err != nil {
+	if err := run(*configPath, *recordDir, log); err != nil {
 		log.Error("fatal", "err", err)
 		os.Exit(1)
 	}
 }
 
-func run(configPath string, log *slog.Logger) error {
+func run(configPath, recordDir string, log *slog.Logger) error {
 	if configPath == "" {
 		home, err := os.UserHomeDir()
 		if err != nil {
@@ -47,6 +48,9 @@ func run(configPath string, log *slog.Logger) error {
 	}
 	srv, err := server.New(cfg, log)
 	if err != nil {
+		return err
+	}
+	if err := srv.SetRecordDir(recordDir); err != nil {
 		return err
 	}
 

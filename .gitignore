@@ -32,3 +32,6 @@ go.work.sum
 # Editor/IDE
 # .idea/
 # .vscode/
+
+# Recorded opencode request fixtures (contain prompts)
+/testdata/recorded/

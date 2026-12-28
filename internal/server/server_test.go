@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -151,4 +153,46 @@ func TestUpstreamDownIs502(t *testing.T) {
 func mustClient(t *testing.T, baseURL string) *upstream.Client {
 	t.Helper()
 	return upstream.NewClient(config.Profile{BaseURL: baseURL, Model: "m"}, "")
+}
+
+func TestRecordWritesBodies(t *testing.T) {
+	upstream := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, `{"choices":[]}`)
+	})
+	srv := newTestServer(t, upstream, "")
+	dir := t.TempDir()
+	if err := srv.SetRecordDir(dir); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		body := strings.NewReader(`{"model":"local","messages":[]}`)
+		req := httptest.NewRequest("POST", "/v1/chat/completions", body)
+		rec := do(t, srv.Handler(), req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d", rec.Code)
+		}
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 2 {
+		t.Fatalf("recorded %d files, want 2", len(entries))
+	}
+	data, err := os.ReadFile(filepath.Join(dir, entries[0].Name()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != `{"model":"local","messages":[]}` {
+		t.Errorf("recorded body = %s", data)
+	}
+}
+
+func TestRecordDisabledByDefault(t *testing.T) {
+	srv := newTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, `{"choices":[]}`)
+	}), "")
+	if srv.recordDir != "" {
+		t.Error("record dir should default to off")
+	}
 }

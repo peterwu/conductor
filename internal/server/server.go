@@ -11,8 +11,10 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/peterwu/conductor/internal/config"
@@ -22,9 +24,11 @@ import (
 // Server exposes the OpenAI-compatible API backed by the configured
 // profiles.
 type Server struct {
-	cfg     *config.Config
-	clients map[string]*upstream.Client
-	log     *slog.Logger
+	cfg       *config.Config
+	clients   map[string]*upstream.Client
+	log       *slog.Logger
+	recordDir string
+	recordSeq atomic.Int64
 }
 
 // New builds a server for the config, creating one upstream client per
@@ -43,6 +47,33 @@ func New(cfg *config.Config, log *slog.Logger) (*Server, error) {
 		clients[name] = upstream.NewClient(p, key)
 	}
 	return &Server{cfg: cfg, clients: clients, log: log}, nil
+}
+
+// SetRecordDir turns on request recording: every chat request body is
+// written to dir as JSON, one file per request. Recording is opt-in
+// and for building test fixtures from real opencode traffic; the
+// files contain prompts, so the record directory must stay out of
+// version control.
+func (s *Server) SetRecordDir(dir string) error {
+	if dir == "" {
+		return nil
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return fmt.Errorf("record dir %s: %w", dir, err)
+	}
+	s.recordDir = dir
+	return nil
+}
+
+// record writes one request body to the record directory, if set.
+func (s *Server) record(body []byte) {
+	if s.recordDir == "" {
+		return
+	}
+	name := fmt.Sprintf("%d-%04d.json", time.Now().UnixNano(), s.recordSeq.Add(1))
+	if err := os.WriteFile(filepath.Join(s.recordDir, name), body, 0o600); err != nil {
+		s.log.Warn("record failed", "err", err)
+	}
 }
 
 // Handler returns the HTTP handler with the security checks applied.
@@ -107,6 +138,7 @@ func (s *Server) handleChat(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid JSON: "+err.Error())
 		return
 	}
+	s.record(body)
 	// Accept both "local" and "conductor/local" for robustness.
 	name := strings.TrimPrefix(req.Model, "conductor/")
 	client, ok := s.clients[name]
