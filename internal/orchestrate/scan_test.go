@@ -1,10 +1,38 @@
 package orchestrate
 
-import "testing"
+import (
+	"fmt"
+	"testing"
+)
 
 func subagentArgs(agent, prompt string) string {
 	return `{"agent":"` + agent + `","description":"do it",` +
 		`"prompt":"` + prompt + `"}`
+}
+
+// dispatchMsg builds one assistant message with a subagent call per
+// agent given, calls numbered call0, call1, ...
+func dispatchMsg(agents ...string) Message {
+	var tcs []ToolCall
+	for i, a := range agents {
+		tcs = append(tcs, ToolCall{
+			ID:   fmt.Sprintf("call%d", i),
+			Type: "function",
+			Function: CallFunction{
+				Name:      SubagentTool,
+				Arguments: subagentArgs(a, fmt.Sprintf("task %d", i)),
+			},
+		})
+	}
+	return Message{Role: "assistant", ToolCalls: tcs}
+}
+
+// bgResultMsg builds the tool result opencode returns when a
+// subagent is dispatched in the background.
+func bgResultMsg(callID, session string) Message {
+	return Message{Role: "tool", ToolCallID: callID,
+		Content: "The subagent is working in the background " +
+			"(sessionID: " + session + "). You will be notified."}
 }
 
 func scanMessages(t *testing.T) []Message {
@@ -85,6 +113,57 @@ func TestScanCallsToleratesMalformed(t *testing.T) {
 	calls := ScanCalls(msgs)
 	if len(calls) != 1 || calls[0].Agent != "" {
 		t.Errorf("calls = %+v, want one call with no agent", calls)
+	}
+}
+
+func TestScanCallsParallelDispatch(t *testing.T) {
+	// Nine calls in one assistant message: growing the calls slice
+	// must not orphan the byID pointers and lose session IDs.
+	var agents []string
+	for i := range 9 {
+		if i%2 == 0 {
+			agents = append(agents, "worker")
+		} else {
+			agents = append(agents, "checker")
+		}
+	}
+	msgs := []Message{dispatchMsg(agents...)}
+	want := make([]string, 9)
+	for i := range 9 {
+		want[i] = fmt.Sprintf("ses_x%d", i)
+		msgs = append(msgs, bgResultMsg(
+			fmt.Sprintf("call%d", i), want[i]))
+	}
+	calls := ScanCalls(msgs)
+	if len(calls) != 9 {
+		t.Fatalf("calls = %d, want 9", len(calls))
+	}
+	for i, c := range calls {
+		if c.Session != want[i] {
+			t.Errorf("call %d session = %q, want %q",
+				i, c.Session, want[i])
+		}
+	}
+}
+
+func TestScanCallsOutOfOrderResults(t *testing.T) {
+	// Tool results arrive in a different order than the calls.
+	msgs := []Message{
+		dispatchMsg("worker", "checker", "worker", "checker")}
+	for _, i := range []int{3, 1, 0, 2} {
+		msgs = append(msgs, bgResultMsg(
+			fmt.Sprintf("call%d", i), fmt.Sprintf("ses_y%d", i)))
+	}
+	calls := ScanCalls(msgs)
+	if len(calls) != 4 {
+		t.Fatalf("calls = %d, want 4", len(calls))
+	}
+	for i, c := range calls {
+		want := fmt.Sprintf("ses_y%d", i)
+		if c.Session != want {
+			t.Errorf("call %d session = %q, want %q",
+				i, c.Session, want)
+		}
 	}
 }
 

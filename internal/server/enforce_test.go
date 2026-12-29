@@ -138,6 +138,46 @@ func TestEnforceParallelWorkerLimit(t *testing.T) {
 	}
 }
 
+func TestEnforceParallelWorkerLimitBatchedCalls(t *testing.T) {
+	srv := newEnforceTestServer(t, string(
+		sseToolCall(0, "n1", "subagent",
+			`{"agent":"worker","prompt":"fourth task"}`)+
+			sseFinish("tool_calls")+"\n\n"))
+	srv.cfg.Limits.ParallelWorkers = 3
+	// Three worker calls batched in one assistant message, with
+	// their dispatch results and no background-result yet: this
+	// exercises ScanCalls parsing calls from a single message.
+	batched := assistantSubagentCall("w1",
+		`{"agent":"worker","prompt":"task one"}`)
+	tcs, _ := batched["tool_calls"].([]any)
+	for i, task := range []string{"task two", "task three"} {
+		tcs = append(tcs, map[string]any{
+			"id": "w" + string(rune('2'+i)), "type": "function",
+			"function": map[string]any{"name": "subagent",
+				"arguments": `{"agent":"worker","prompt":"` +
+					task + `}"}`},
+		})
+	}
+	batched["tool_calls"] = tcs
+	msgs := []any{map[string]any{"role": "user", "content": "go"},
+		batched}
+	for _, id := range []string{"w1", "w2", "w3"} {
+		msgs = append(msgs, map[string]any{
+			"role": "tool", "tool_call_id": id,
+			"content": "The subagent is working in the background " +
+				"(sessionID: ses_" + id + "). You will be notified.",
+		})
+	}
+	rec := enforcePost(t, srv, "", msgs)
+	_, calls, _ := collectStream(t, rec.Body.Bytes())
+	if len(calls) != 0 {
+		t.Errorf("worker dispatched over the limit: %v", calls)
+	}
+	if !strings.Contains(rec.Body.String(), "parallel-worker limit") {
+		t.Errorf("no corrective message: %s", rec.Body)
+	}
+}
+
 func TestEnforceMalformedCorrectedOnce(t *testing.T) {
 	dir := t.TempDir()
 	store, err := state.New(dir)

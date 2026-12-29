@@ -64,7 +64,7 @@ type SubagentCall struct {
 // order, paired with its tool result when present.
 func ScanCalls(messages []Message) []SubagentCall {
 	var calls []SubagentCall
-	byID := map[string]*SubagentCall{}
+	byID := map[string]int{}
 	for i := range messages {
 		m := &messages[i]
 		if m.Role == "assistant" {
@@ -82,14 +82,14 @@ func ScanCalls(messages []Message) []SubagentCall {
 					c.Prompt, _ = args["prompt"].(string)
 				}
 				calls = append(calls, c)
-				byID[tc.ID] = &calls[len(calls)-1]
+				byID[tc.ID] = len(calls) - 1
 			}
 		}
 		if m.Role == "tool" && m.ToolCallID != "" {
-			if c, ok := byID[m.ToolCallID]; ok {
+			if idx, ok := byID[m.ToolCallID]; ok {
 				loc := bgSessionPattern.FindStringSubmatch(m.Text())
 				if loc != nil {
-					c.Session = loc[1]
+					calls[idx].Session = loc[1]
 				}
 			}
 		}
