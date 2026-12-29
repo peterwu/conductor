@@ -26,8 +26,9 @@ import (
 
 func main() {
 	configPath := flag.String("config", "",
-		"path to conductor.json "+
-			"(default ~/.config/conductor/conductor.json)")
+		"path to conductor.json (default "+
+			"$XDG_CONFIG_HOME/conductor/conductor.json "+
+			"or ~/.config/conductor/conductor.json)")
 	recordDir := flag.String("record", "",
 		"record every chat request body to this directory "+
 			"(test fixtures; contains prompts, keep out of git)")
@@ -41,12 +42,11 @@ func main() {
 
 func run(configPath, recordDir string, log *slog.Logger) error {
 	if configPath == "" {
-		home, err := os.UserHomeDir()
+		p, err := defaultConfigPath()
 		if err != nil {
-			return fmt.Errorf("find home dir: %w", err)
+			return err
 		}
-		configPath = filepath.Join(home, ".config", "conductor",
-			"conductor.json")
+		configPath = p
 	}
 	cfg, err := config.Load(configPath)
 	if err != nil {
@@ -103,4 +103,20 @@ func run(configPath, recordDir string, log *slog.Logger) error {
 	}
 	log.Info("conductor stopped")
 	return nil
+}
+
+// defaultConfigPath returns the config location:
+// $XDG_CONFIG_HOME/conductor/conductor.json when that variable
+// is set to an absolute path, otherwise
+// ~/.config/conductor/conductor.json.
+func defaultConfigPath() (string, error) {
+	if dir := os.Getenv("XDG_CONFIG_HOME"); filepath.IsAbs(dir) {
+		return filepath.Join(dir, "conductor", "conductor.json"), nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", fmt.Errorf("find home dir: %w", err)
+	}
+	return filepath.Join(home, ".config", "conductor",
+		"conductor.json"), nil
 }
