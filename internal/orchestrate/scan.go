@@ -2,7 +2,8 @@
 // opencode sends, as section 4 of the design requires. A subagent
 // call is outstanding when its tool result says the subagent is
 // working in the background and no later <background-result> user
-// message carries the same ses_ ID.
+// message carries the same ses_ ID. Compaction checkpoint entries
+// still running are merged in as outstanding calls too.
 package orchestrate
 
 import (
@@ -115,12 +116,15 @@ func completedSessions(messages []Message) map[string]bool {
 
 // ScanOutstanding reports the subagent calls still running: dispatched
 // (a background sessionID exists) but with no <background-result>
-// user message afterwards. It also reports whether any checker
-// report has arrived, which marks fix rounds.
+// user message afterwards, plus checkpoint entries still running
+// (merged via ReconcileOutstanding). It also reports whether any
+// checker report has arrived, which marks fix rounds.
 func ScanOutstanding(messages []Message) (outstanding []SubagentCall,
 	checkerReported bool) {
 	calls := ScanCalls(messages)
 	done := completedSessions(messages)
+	calls = ReconcileOutstanding(calls, ParseCheckpoints(messages),
+		done)
 	for _, c := range calls {
 		if c.Session != "" && !done[c.Session] {
 			outstanding = append(outstanding, c)

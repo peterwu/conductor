@@ -21,6 +21,10 @@ opencode sends every chat request to conductor's base URL
   tool allowlist, worker/checker agent check, parallel-worker and
   review-round limits, duplicate-dispatch blocking, retry-once
   correction of malformed calls — before it reaches opencode.
+- Compaction in opencode v2.7.0 injects a checkpoint listing the
+  session's running subagent sessions; conductor reads those
+  entries back, so running-worker tracking survives compaction.
+  v2.6.7 conversations carry no checkpoint and behave identically.
 
 conductor never calls DeepSeek itself: it relays `subagent` tool
 calls and opencode executes them with the free DeepSeek models.

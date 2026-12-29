@@ -5,6 +5,7 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -149,11 +150,12 @@ func checkerReportMessages() []any {
 // mark in the session state, so a compacted conversation that no
 // longer contains the checker report cannot reset it.
 //
-// Known gap (documented in docs/DESIGN.md): the duplicate-dispatch
-// rule does NOT survive compaction. ScanOutstanding reads only the
-// conversation, so after compaction strips the background tool
-// results, a dispatch of an identical still-running task is allowed
-// again. Only the round limit and the correction budget persist.
+// Since OpenCode v2.7.0 compaction also injects a checkpoint into a
+// user message listing this session's direct subagent sessions, and
+// ScanOutstanding merges the running entries back in, so
+// running-session tracking (the parallel-worker limit) survives
+// compaction too. Checkpoint entries carry no prompt, so the
+// prompt-based duplicate-dispatch rule still cannot match them.
 func TestEnforceCompactionKeepsRoundLimit(t *testing.T) {
 	dir := t.TempDir()
 	worker := sseToolCall(0, "w1", "subagent",
@@ -175,6 +177,181 @@ func TestEnforceCompactionKeepsRoundLimit(t *testing.T) {
 	rec = enforcePost(t, srv, sessID, compacted)
 	if !strings.Contains(rec.Body.String(), "review limit") {
 		t.Errorf("compaction reset the round limit: %s", rec.Body)
+	}
+}
+
+// checkpointMsg builds the user message opencode v2.7.0 injects at
+// compaction time: a note line followed by checkpoint entries.
+func checkpointMsg(entries ...string) map[string]any {
+	lines := append([]string{
+		"<subagents> lists this session's direct subagent sessions"},
+		entries...)
+	return map[string]any{"role": "user",
+		"content": strings.Join(lines, "\n")}
+}
+
+// TestEnforceCheckpointRestoresWorkerLimit checks that a compaction
+// checkpoint listing running workers still counts toward the
+// parallel-worker limit after the original dispatch messages were
+// compacted away: a fourth worker dispatch is blocked.
+func TestEnforceCheckpointRestoresWorkerLimit(t *testing.T) {
+	srv := newEnforceTestServer(t, string(
+		sseToolCall(0, "n1", "subagent",
+			`{"agent":"worker","prompt":"fourth task"}`)+
+			sseFinish("tool_calls")+"\n\n"))
+	srv.cfg.Limits.ParallelWorkers = 3
+	messages := []any{
+		map[string]any{"role": "user", "content": "go"},
+		checkpointMsg(
+			"- ses_a1 (worker, running): task one",
+			"- ses_a2 (worker, running): task two",
+			"- ses_a3 (worker, running): task three"),
+	}
+	rec := enforcePost(t, srv, "", messages)
+	_, calls, _ := collectStream(t, rec.Body.Bytes())
+	if len(calls) != 0 {
+		t.Errorf("worker dispatched over the limit: %v", calls)
+	}
+	if !strings.Contains(rec.Body.String(), "parallel-worker limit") {
+		t.Errorf("no corrective message: %s", rec.Body)
+	}
+}
+
+// TestEnforceCheckpointCompletedSessionIgnored checks that a
+// checkpoint entry whose session has since reported via
+// <background-result> does not count as outstanding: with the limit
+// at one, the new worker dispatch is allowed.
+func TestEnforceCheckpointCompletedSessionIgnored(t *testing.T) {
+	srv := newEnforceTestServer(t, string(
+		sseToolCall(0, "n1", "subagent",
+			`{"agent":"worker","prompt":"next task"}`)+
+			sseFinish("tool_calls")+"\n\n"))
+	srv.cfg.Limits.ParallelWorkers = 1
+	messages := []any{
+		map[string]any{"role": "user", "content": "go"},
+		checkpointMsg("- ses_x (worker, running): old task"),
+		map[string]any{
+			"role": "user",
+			"content": `<background-result kind="subagent" ` +
+				`sessionID="ses_x" state="completed">` +
+				`done</background-result>`,
+		},
+	}
+	rec := enforcePost(t, srv, "", messages)
+	_, calls, _ := collectStream(t, rec.Body.Bytes())
+	if len(calls) != 1 {
+		t.Errorf("calls = %v, want the worker dispatched", calls)
+	}
+}
+
+// TestEnforceCheckpointIdleIgnored checks that a checkpoint entry
+// with idle status does not count as outstanding, so the new worker
+// dispatch is allowed even at the limit.
+func TestEnforceCheckpointIdleIgnored(t *testing.T) {
+	srv := newEnforceTestServer(t, string(
+		sseToolCall(0, "n1", "subagent",
+			`{"agent":"worker","prompt":"next task"}`)+
+			sseFinish("tool_calls")+"\n\n"))
+	srv.cfg.Limits.ParallelWorkers = 1
+	messages := []any{
+		map[string]any{"role": "user", "content": "go"},
+		checkpointMsg("- ses_y (worker, idle): old task"),
+	}
+	rec := enforcePost(t, srv, "", messages)
+	_, calls, _ := collectStream(t, rec.Body.Bytes())
+	if len(calls) != 1 {
+		t.Errorf("calls = %v, want the worker dispatched", calls)
+	}
+}
+
+// TestEnforceCheckpointMalformedTolerated checks that a checkpoint
+// mixing valid entries with malformed lines and more than 20 entries
+// is tolerated without error or panic: the valid running workers
+// still count toward the limit and the request is served normally.
+func TestEnforceCheckpointMalformedTolerated(t *testing.T) {
+	srv := newEnforceTestServer(t, string(
+		sseToolCall(0, "n1", "subagent",
+			`{"agent":"worker","prompt":"fourth task"}`)+
+			sseFinish("tool_calls")+"\n\n"))
+	srv.cfg.Limits.ParallelWorkers = 2
+	lines := []string{
+		"- ses_a1 (worker, running): task one",
+		"garbage line without a dash",
+		"- ses-! (worker, running): bad id",
+		"",
+		"- ses_a2 (worker, running): task two",
+	}
+	// Well over the 20-entry cap, mostly idle fillers.
+	for i := range 25 {
+		lines = append(lines,
+			fmt.Sprintf("- ses_f%02d (worker, idle): filler", i))
+	}
+	messages := []any{
+		map[string]any{"role": "user", "content": "go"},
+		checkpointMsg(lines...),
+	}
+	rec := enforcePost(t, srv, "", messages)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d body = %s", rec.Code, rec.Body)
+	}
+	_, calls, _ := collectStream(t, rec.Body.Bytes())
+	if len(calls) != 0 {
+		t.Errorf("worker dispatched over the limit: %v", calls)
+	}
+	if !strings.Contains(rec.Body.String(), "parallel-worker limit") {
+		t.Errorf("no corrective message: %s", rec.Body)
+	}
+}
+
+// TestEnforceCheckpointNoChangeWithoutCheckpoint checks that the
+// same conversation shape without any checkpoint message behaves
+// exactly as before: with one conversation-derived outstanding
+// worker and the limit at two, a new dispatch is below the limit
+// and is relayed.
+func TestEnforceCheckpointNoChangeWithoutCheckpoint(t *testing.T) {
+	srv := newEnforceTestServer(t, string(
+		sseToolCall(0, "n1", "subagent",
+			`{"agent":"worker","prompt":"fresh task"}`)+
+			sseFinish("tool_calls")+"\n\n"))
+	srv.cfg.Limits.ParallelWorkers = 2
+	messages := []any{
+		map[string]any{"role": "user", "content": "go"},
+		assistantSubagentCall("old1",
+			`{"agent":"worker","prompt":"task one"}`),
+		map[string]any{
+			"role": "tool", "tool_call_id": "old1",
+			"content": "The subagent is working in the background " +
+				"(sessionID: ses_a1). You will be notified.",
+		},
+	}
+	rec := enforcePost(t, srv, "", messages)
+	_, calls, _ := collectStream(t, rec.Body.Bytes())
+	if len(calls) != 1 {
+		t.Errorf("calls = %v, want the worker relayed", calls)
+	}
+}
+
+// TestCheckpointPassThroughUntouched checks that a request without
+// the subagent tool is never enforced: a checkpoint message in the
+// conversation passes through to the unchanged upstream response.
+func TestCheckpointPassThroughUntouched(t *testing.T) {
+	raw := sseContent("Title text.") + sseFinish("stop") + "\n\n"
+	srv := newEnforceTestServer(t, string(raw))
+	body, _ := json.Marshal(map[string]any{
+		"model":  "local",
+		"stream": true,
+		"messages": []any{
+			map[string]any{"role": "user", "content": "hi"},
+			checkpointMsg("- ses_a1 (worker, running): task one"),
+		},
+		"tools": []any{},
+	})
+	req := httptest.NewRequest("POST", "/v1/chat/completions",
+		strings.NewReader(string(body)))
+	rec := do(t, srv.Handler(), req)
+	if rec.Body.String() != string(raw) {
+		t.Errorf("pass-through response changed:\n%s\nwant\n%s",
+			rec.Body, raw)
 	}
 }
 

@@ -4,7 +4,7 @@ Status: Phases 0–3 are implemented and verified end-to-end, 27 December 2026.
 
 Conductor is a small local provider that lets a read-only orchestrator model
 direct DeepSeek workers inside opencode. The design is based on the opencode
-v2.6.7 source and the llama.cpp docs as of December 2026.
+v2.7.0 source and the llama.cpp docs as of December 2026.
 
 Target machine: MacBook with M1 Max and 32 GB of memory.
 
@@ -72,10 +72,14 @@ compaction don't lose them. The files live in
 `$XDG_STATE_HOME/conductor/sessions/`, falling back to
 `~/.local/state/conductor/sessions/`. Save failures are logged, not fatal.
 
-Compaction has one known gap: duplicate-dispatch detection reads only the
-conversation, so once compaction strips the background tool results an
-identical dispatch of a still-running task is allowed again. The round
-limit and correction budget survive compaction via the session state.
+Compaction strips the background tool results, but since opencode
+v2.7.0 it also injects a checkpoint into a user message listing the
+session's direct subagent sessions. conductor reads those entries
+back, so running sessions still count toward the parallel-worker
+limit. Exact-prompt duplicate matching cannot apply to
+checkpoint-only entries, which carry no prompt. The round limit and
+correction budget survive via the session state, and conversations
+without a checkpoint (v2.6.7 and earlier) behave exactly as before.
 
 ### Failures
 
@@ -291,7 +295,7 @@ Phase 0 needs no code. If it works well enough, you can stop there.
 
 - opencode models and free tier: https://opencode.ai/docs/console/models/
 - opencode providers: https://opencode.ai/docs/providers/
-- opencode source: https://github.com/anomalyco/opencode (v2.6.7)
+- opencode source: https://github.com/anomalyco/opencode (v2.7.0)
 - llama.cpp server:
   https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md
 - Qwen4 build: https://huggingface.co/ggml-org/Qwen4-35B-A3B-GGUF
