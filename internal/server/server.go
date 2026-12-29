@@ -224,6 +224,7 @@ func (s *Server) handleChat(w http.ResponseWriter, r *http.Request) {
 	if filtered {
 		s.log.Info("tools filtered to allowlist")
 	}
+	fwd = addFallbackHint(fwd, s.cfg.FallbackModels)
 	// Orchestration: requests carrying the subagent tool also get
 	// their response rewritten, so tool calls can be checked against
 	// the rules before opencode sees them.

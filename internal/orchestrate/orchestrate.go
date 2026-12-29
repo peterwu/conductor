@@ -124,6 +124,12 @@ func CheckSubagentArgs(raw string, fallback []string) (
 	// Model overrides: agents pin their own models, but the
 	// orchestrator may assign a configured fallback model. With
 	// no fallback configured, overrides are stripped as before.
+	// "fallback" (or "<anything>/fallback") is an alias for the
+	// first configured model, so nobody has to know its ID.
+	if len(fallback) > 0 && isFallbackAlias(sa.Model) {
+		sa.Model = fallback[0]
+		args["model"] = sa.Model
+	}
 	allowedModel := sa.Model != "" && slices.Contains(fallback, sa.Model)
 	if sa.Model != "" && !allowedModel && len(fallback) > 0 {
 		return nil, fmt.Sprintf("model %q is not an allowed "+
@@ -147,6 +153,11 @@ func CheckSubagentArgs(raw string, fallback []string) (
 		return nil, "subagent arguments could not be re-encoded"
 	}
 	return out, ""
+}
+
+func isFallbackAlias(model string) bool {
+	m := strings.ToLower(strings.TrimSpace(model))
+	return m == "fallback" || strings.HasSuffix(m, "/fallback")
 }
 
 // CanStartWorker applies the parallel-worker limit.
