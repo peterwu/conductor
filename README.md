@@ -77,6 +77,7 @@ example:
       "model": "opencode/deepseek-v4.1-flash-free",
       "permissions": [
         { "action": "subagent", "resource": "*", "effect": "deny" },
+        { "action": "opencode_api", "resource": "*", "effect": "deny" },
         { "action": "shell", "resource": "*", "effect": "ask" }
       ]
     },
@@ -87,6 +88,7 @@ example:
       "permissions": [
         { "action": "edit", "resource": "*", "effect": "deny" },
         { "action": "subagent", "resource": "*", "effect": "deny" },
+        { "action": "opencode_api", "resource": "*", "effect": "deny" },
         { "action": "shell", "resource": "*", "effect": "ask" },
         { "action": "shell", "resource": "git diff*", "effect": "allow" },
         { "action": "shell", "resource": "git status*", "effect": "allow" }
@@ -112,6 +114,12 @@ Notes on the pieces that matter:
 - **Worker and checker models**: `opencode/deepseek-v4.1-flash-free`
   is the free DeepSeek offer; opencode executes those subagent calls,
   conductor only polices them.
+- **opencode_api deny**: opencode v2.7.0 added an `opencode_api`
+  permission covering Code Mode `opencode://` API requests (creating
+  sessions, submitting prompts, changing agents, interrupting), which
+  shell permission rules don't govern. `worker` and `checker` deny it
+  explicitly; `conduct` needs no change because its wildcard deny
+  already covers it.
 - **No default agent**: leave `default_agent` unset and pick the
   agent per session, so normal work is not forced through
   conductor.

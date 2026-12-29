@@ -196,6 +196,7 @@ No `/connect` step is needed. After saving this, run `/models` and pick
       "model": "opencode/deepseek-v4.1-flash-free",
       "permissions": [
         { "action": "subagent", "resource": "*", "effect": "deny" },
+        { "action": "opencode_api", "resource": "*", "effect": "deny" },
         { "action": "shell", "resource": "*", "effect": "ask" }
       ]
     },
@@ -206,6 +207,7 @@ No `/connect` step is needed. After saving this, run `/models` and pick
       "permissions": [
         { "action": "edit", "resource": "*", "effect": "deny" },
         { "action": "subagent", "resource": "*", "effect": "deny" },
+        { "action": "opencode_api", "resource": "*", "effect": "deny" },
         { "action": "shell", "resource": "*", "effect": "ask" },
         { "action": "shell", "resource": "git diff*", "effect": "allow" },
         { "action": "shell", "resource": "git status*", "effect": "allow" }
@@ -214,6 +216,13 @@ No `/connect` step is needed. After saving this, run `/models` and pick
   }
 }
 ```
+
+Both `worker` and `checker` deny `opencode_api`, the permission
+opencode v2.7.0 added for Code Mode `opencode://` API requests
+(creating sessions, submitting prompts, changing agents,
+interrupting). Those requests bypass shell permission restrictions, so
+the shell rules alone don't cover them. The `conduct` agent needs no
+change: its wildcard deny already covers `opencode_api`.
 
 ### Phase 0 variant (no Conductor)
 
