@@ -30,6 +30,9 @@ type Session struct {
 	// FixRounds counts checker-to-worker fix rounds for the review
 	// limit.
 	FixRounds int `json:"fix_rounds,omitempty"`
+	// Fallback is set by the user's "#fallback" directive; while
+	// true every subagent call is sent to the fallback model.
+	Fallback bool `json:"fallback,omitempty"`
 	// Corrections counts how many times a malformed subagent call at
 	// each call site was corrected, enforcing the retry-once rule.
 	Corrections map[string]int `json:"corrections,omitempty"`

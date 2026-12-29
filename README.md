@@ -163,6 +163,12 @@ Fields:
 
 Unknown fields are rejected at startup.
 
+### Forcing the fallback model
+
+Send `#fallback` on its own line to run every later `worker` and
+`checker` call in the session on the first `fallback_models` entry.
+Send `#fallback off` to go back.
+
 ## Install
 
 Build and install with make (requires Go). The default location is

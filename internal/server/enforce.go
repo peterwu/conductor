@@ -61,6 +61,16 @@ func (s *Server) enforce(sess *state.Session,
 	workerLimit := s.cfg.Limits.ParallelWorkers
 	roundLimit := s.cfg.Limits.ReviewRounds
 	var kept []orchestrate.SubagentCall
+	// The user's directive overrides whatever model the orchestrator
+	// chose, or forgot to choose.
+	forced := orchestrate.FallbackMode(messages,
+		sess != nil && sess.Fallback)
+	if sess != nil {
+		sess.Fallback = forced
+	}
+	if forced && len(s.cfg.FallbackModels) == 0 {
+		s.log.Warn("#fallback ignored: fallback_models is empty")
+	}
 	return func(info ToolCallInfo) CallDecision {
 		clean, fix := orchestrate.CheckSubagentArgs(info.Arguments,
 			s.cfg.FallbackModels)
@@ -123,6 +133,9 @@ func (s *Server) enforce(sess *state.Session,
 				Title: firstLine(prompt),
 				Agent: agent,
 			})
+		}
+		if forced && len(s.cfg.FallbackModels) > 0 {
+			clean["model"] = s.cfg.FallbackModels[0]
 		}
 		args, err := json.Marshal(clean)
 		if err != nil {

@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/peterwu/conductor/internal/config"
+	"github.com/peterwu/conductor/internal/orchestrate"
 	"github.com/peterwu/conductor/internal/state"
 )
 
@@ -339,5 +341,19 @@ func TestEnforceFallbackModelRejected(t *testing.T) {
 	_, calls, _ := collectStream(t, rec.Body.Bytes())
 	if len(calls) != 0 {
 		t.Errorf("disallowed call dispatched: %v", calls)
+	}
+}
+
+func TestEnforceForcedFallback(t *testing.T) {
+	srv := newEnforceTestServer(t, "")
+	srv.cfg.FallbackModels = []string{"local/a"}
+	sess := &state.Session{}
+	msgs := []orchestrate.Message{{Role: "user", Content: "#fallback"}}
+	for i, m := range [][]orchestrate.Message{msgs, nil} {
+		d := srv.enforce(sess, m)(ToolCallInfo{Arguments: fmt.Sprintf(
+			`{"agent":"worker","prompt":"task %d"}`, i)})
+		if !strings.Contains(d.Arguments, `"model":"local/a"`) {
+			t.Errorf("request %d: arguments = %s", i, d.Arguments)
+		}
 	}
 }
