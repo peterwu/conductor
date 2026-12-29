@@ -36,5 +36,5 @@ go.work.sum
 # Recorded opencode request fixtures (contain prompts)
 /testdata/recorded/
 
-# Built conductor binary
-/conductor
+# Build output directory
+/bin/

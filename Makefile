@@ -13,20 +13,22 @@ PREFIX ?= /usr/local
 BINDIR  = $(PREFIX)/bin
 
 BINARY = conductor
+OUTDIR = bin
 
 .PHONY: all build install test clean
 
 all: build
 
 build:
-	go build -o $(BINARY) .
+	mkdir -p $(OUTDIR)
+	go build -o $(OUTDIR)/$(BINARY) .
 
 install: build
 	mkdir -p $(BINDIR)
-	cp $(BINARY) $(BINDIR)/$(BINARY)
+	cp $(OUTDIR)/$(BINARY) $(BINDIR)/$(BINARY)
 
 test:
 	go test ./...
 
 clean:
-	rm -f $(BINARY)
+	rm -rf $(OUTDIR)
