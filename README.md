@@ -228,18 +228,19 @@ cp deploy/local.conductor.plist ~/Library/LaunchAgents/
 launchctl load ~/Library/LaunchAgents/local.conductor.plist
 ```
 
-The job is on-demand (`RunAtLoad` is false), mirroring the router
-plist. Daily use:
+The job starts on demand: launchd holds the port and launches
+conductor on the first request. The plist sets the address, so keep
+it in step with `listen` in conductor.json. Daily use:
 
 ```sh
-# start (also restarts a running instance)
+# restart, e.g. after installing a new build
 launchctl kickstart -k gui/$(id -u)/local.conductor
 
 # check status (column 1 is the PID, "-" means not running;
 # column 2 is the last exit status)
 launchctl list | grep conductor
 
-# stop
+# stop (the next request starts it again)
 launchctl kill SIGTERM gui/$(id -u)/local.conductor
 launchctl unload ~/Library/LaunchAgents/local.conductor.plist
 
@@ -253,9 +254,8 @@ curl -s http://127.0.0.1:18686/healthz
 To uninstall: `launchctl unload` the plist and delete it from
 `~/Library/LaunchAgents/`.
 
-If you prefer conductor to run continuously (auto-start at login and
-auto-restart on crash), set `RunAtLoad` and `KeepAlive` to `true` in
-the plist and reload it.
+A stopped conductor starts again on the next request. To disable it,
+unload the plist.
 
 ## State
 

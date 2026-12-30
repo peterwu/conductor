@@ -32,15 +32,18 @@ func main() {
 	recordDir := flag.String("record", "",
 		"record every chat request body to this directory "+
 			"(test fixtures; contains prompts, keep out of git)")
+	fromLaunchd := flag.Bool("launchd", false,
+		"serve the listening socket launchd passes on stdin")
 	flag.Parse()
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
-	if err := run(*configPath, *recordDir, log); err != nil {
+	if err := run(*configPath, *recordDir, *fromLaunchd, log); err != nil {
 		log.Error("fatal", "err", err)
 		os.Exit(1)
 	}
 }
 
-func run(configPath, recordDir string, log *slog.Logger) error {
+func run(configPath, recordDir string, fromLaunchd bool,
+	log *slog.Logger) error {
 	if configPath == "" {
 		p, err := defaultConfigPath()
 		if err != nil {
@@ -77,17 +80,17 @@ func run(configPath, recordDir string, log *slog.Logger) error {
 		Handler:           srv.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
-	ln, err := net.Listen("tcp", cfg.Listen)
-	if err != nil {
-		if strings.Contains(err.Error(), "address already in use") {
-			return fmt.Errorf(
-				"port %s already in use; "+
-					"is another conductor running? (%w)",
-				cfg.Listen, err)
-		}
-		return fmt.Errorf("listen on %s: %w", cfg.Listen, err)
+	var ln net.Listener
+	if fromLaunchd {
+		ln, err = inheritedListener(os.Stdin, cfg.Token)
+	} else {
+		ln, err = listen(cfg.Listen)
 	}
-	log.Info("conductor listening", "addr", cfg.Listen, "config", configPath)
+	if err != nil {
+		return err
+	}
+	log.Info("conductor listening",
+		"addr", ln.Addr().String(), "config", configPath)
 
 	go func() {
 		<-ctx.Done()
@@ -103,6 +106,36 @@ func run(configPath, recordDir string, log *slog.Logger) error {
 	}
 	log.Info("conductor stopped")
 	return nil
+}
+
+// listen opens the configured TCP address.
+func listen(addr string) (net.Listener, error) {
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		if strings.Contains(err.Error(), "address already in use") {
+			return nil, fmt.Errorf("port %s already in use; "+
+				"is another conductor running? (%w)", addr, err)
+		}
+		return nil, fmt.Errorf("listen on %s: %w", addr, err)
+	}
+	return ln, nil
+}
+
+// inheritedListener adopts a socket that is already listening, as
+// launchd passes it with inetdCompatibility Wait. The plist picks the
+// address, so the token rule for non-loopback binds is checked here.
+func inheritedListener(f *os.File, token string) (net.Listener, error) {
+	ln, err := net.FileListener(f)
+	if err != nil {
+		return nil, fmt.Errorf("-launchd needs a socket on stdin: %w", err)
+	}
+	addr, ok := ln.Addr().(*net.TCPAddr)
+	if !ok || (!addr.IP.IsLoopback() && token == "") {
+		ln.Close()
+		return nil, fmt.Errorf(
+			"socket %s is not loopback and no token is set", ln.Addr())
+	}
+	return ln, nil
 }
 
 // defaultConfigPath returns the config location:

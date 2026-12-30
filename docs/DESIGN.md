@@ -252,7 +252,7 @@ Add this provider beside `conductor` under `providers`, and set the top-level
 
 ## 6. Code layout
 
-Go, standard library only, built as one binary that you start by hand.
+Go, standard library only, built as one binary, started by hand or on demand by launchd.
 
 ```text
 conductor/
