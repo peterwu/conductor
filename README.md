@@ -186,12 +186,37 @@ make install PREFIX=$HOME/.local
 
 Other targets: `make build` (compile only), `make test`, `make clean`.
 
-## Running the service (macOS)
+## Running the service
 
 conductor does not auto-start with opencode: opencode only makes HTTP
 requests to the configured baseURL, so something else must keep the
-server running. On macOS the supported way is a per-user LaunchAgent,
-the same pattern as the llamactl router.
+server running.
+
+### With llamactl
+
+[llamactl](https://github.com/peterwu/utils) can manage conductor as a
+service and is the recommended way:
+
+```sh
+# install the LaunchAgent (macOS) or systemd user unit (Linux)
+llamactl conductor init
+# start (no-op if already running)
+llamactl conductor start
+# service state and /healthz health check
+llamactl conductor status
+# stop
+llamactl conductor stop
+# restart
+llamactl conductor restart
+```
+
+`init` writes a per-user LaunchAgent (label `local.conductor`) or
+systemd user unit (`conductor.service`) and takes over an existing
+manual install (unloads the old plist first). `init --config PATH`
+records a non-default conductor.json location; the other actions read
+the listen address from that config to health-check `/healthz`.
+
+### Manual macOS LaunchAgent
 
 The canonical plist is kept in the repo at
 `deploy/local.conductor.plist` (edit the absolute paths if your
